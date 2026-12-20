@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# release [VERSION]: build every platform into dist/. With --publish, also tag the
-# current commit and create the GitHub release.
+# release: build every platform into dist/. With --publish, also create the GitHub
+# release for the tag of the current commit ("saur bump" makes that tag).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 publish=
 [[ ${1:-} == --publish ]] && { publish=1; shift; }
-v=${1:-$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)}
+v=$(git describe --tags --abbrev=7 --match 'v[0-9]*'); v=${v#v}
 rm -rf dist && mkdir dist
 one() {
   local v=$1 os=${2%/*} arch=${2#*/} out
@@ -21,6 +21,5 @@ printf '%s\n' linux/{amd64,arm64,arm,386,riscv64} darwin/{amd64,arm64} freebsd/{
 ls -l dist
 [[ $publish ]] || exit 0
 [[ -z $(git status --porcelain) ]] || { echo "commit your changes first" >&2; exit 1; }
-git tag -a "v$v" -m "Szmelc Core $v"
-git push origin "v$v"
-gh release create "v$v" dist/* --title "Szmelc Core $v" --generate-notes
+git describe --tags --exact-match --match "v$v" >/dev/null || { echo "tag this commit first: saur bump" >&2; exit 1; }
+gh release create "v$v" dist/* --verify-tag --title "Szmelc Core $v" --generate-notes

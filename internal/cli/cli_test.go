@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/apps"
+	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
 )
 
 func run(args ...string) (string, error) {
@@ -59,6 +60,13 @@ func TestGap(t *testing.T) {
 		if g := Gap(apps.Status{Local: c[0], Remote: c[1], Update: true}); g != c[2] {
 			t.Errorf("%v: %q", c, g)
 		}
+	}
+}
+
+func TestGapOfARenamedPackage(t *testing.T) {
+	app := &catalog.App{Pkg: &catalog.Package{Name: "termo"}}
+	if g := Gap(apps.Status{App: app, Package: "termo-git", Local: "r32.1b8613a-1", Remote: "0.1.0-1", Update: true}); g != "now called termo" {
+		t.Error(g)
 	}
 }
 

@@ -1,4 +1,4 @@
-VERSION := $(shell sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+VERSION := $(shell git describe --tags --abbrev=7 --match 'v[0-9]*' | sed 's/^v//')
 LDFLAGS := -s -w -X github.com/Szmelc-INC/szmelc-core/internal/cli.Version=$(VERSION)
 
 .PHONY: build check docs completions release
@@ -12,7 +12,6 @@ check: docs completions ## everything that has to pass before a merge
 	go test ./...
 	GOOS=windows go vet ./...
 	GOOS=darwin go vet ./...
-	grep -q 'version = "$(VERSION)"' flake.nix
 	sh -n docs/get && sh -n internal/cli/extras.sh
 
 docs: ## publish the catalog next to the bootstrap scripts

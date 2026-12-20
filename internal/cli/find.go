@@ -65,6 +65,9 @@ func Gap(s apps.Status) string {
 	if !s.Update {
 		return ""
 	}
+	if s.Package != "" && s.App != nil && s.App.Pkg != nil && s.Package != s.App.Pkg.Name {
+		return "now called " + s.App.Pkg.Name
+	}
 	l, r := revCount.FindStringSubmatch(s.Local), revCount.FindStringSubmatch(s.Remote)
 	if l != nil && r != nil && l[1] == r[1] {
 		x, _ := strconv.Atoi(l[2])

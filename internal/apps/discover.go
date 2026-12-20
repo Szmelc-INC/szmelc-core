@@ -95,7 +95,8 @@ func Scan(ctx context.Context, c *catalog.Catalog, st *State) []Status {
 		for _, n := range a.PackageNames() {
 			if v, ok := pkgs[n]; ok {
 				s.Via, s.Package, s.Local = ViaPacman, n, v
-				s.Update = a.Pkg != nil && catalog.Compare(v, a.Pkg.Version) < 0
+				// A package that got a new name is an update whatever its version says.
+				s.Update = a.Pkg != nil && (n != a.Pkg.Name || catalog.Compare(v, a.Pkg.Version) < 0)
 				break
 			}
 		}

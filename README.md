@@ -55,6 +55,6 @@ Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.i
 
 ## Work on it
 
-`make check` is the gate: formatting, vet, tests, completions and version agreement. To add an app, add a record to `internal/catalog/catalog.json` and run `make docs`. To support another package manager, add a row to the table in `internal/platform/managers.go`. `scripts/release` cross-compiles all platforms, and `scripts/release --publish` tags and publishes them.
+`make check` is the gate: formatting, vet, tests, and completions. To add an app, add a record to `internal/catalog/catalog.json` and run `make docs`. To support another package manager, add a row to the table in `internal/platform/managers.go`. To release, change `version` in `flake.nix` in a pull request, then run `saur bump` and `scripts/release --publish` on main. The version comes from the tag ([the rules](https://github.com/Szmelc-INC/SAUR#names-and-versions)).
 
 Windows, macOS and FreeBSD builds compile and pass `go vet`, but only Linux has been tested on real systems (Arch, Debian, Ubuntu, Fedora, openSUSE, Alpine).

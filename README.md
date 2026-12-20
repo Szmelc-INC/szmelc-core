@@ -1,0 +1,60 @@
+# Szmelc Core
+
+`szmelc`: the base of all Szmelc software. One small program that finds, installs, updates and switches everything made by Szmelc.INC, on any system, with the tools that system already has.
+
+[![license: MIT](https://img.shields.io/badge/license-MIT-c0c0c0.svg)](LICENSE)
+[![release](https://img.shields.io/github/v/release/Szmelc-INC/szmelc-core?color=105c5c)](https://github.com/Szmelc-INC/szmelc-core/releases)
+![platforms](https://img.shields.io/badge/runs_on-linux_|_macos_|_freebsd_|_windows-105c5c)
+
+## Try it
+
+```sh
+eval "$(curl -fsSL https://szmelc-inc.github.io/szmelc-core/get)"
+```
+
+This installs nothing. It puts one checked binary in a private directory under `/tmp` and adds the alias `szmelc` to this terminal session. After a reboot it is gone. No curl? Use `wget -qO-` instead of `curl -fsSL`. On Windows (PowerShell): `irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex`.
+
+To keep it:
+
+```sh
+szmelc install --user   # ~/.local/bin, no root
+szmelc install          # /usr/local/bin, for everyone
+```
+
+On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
+
+## Use it
+
+| command | what it does |
+|---|---|
+| `szmelc` | opens a simple TUI; every action there runs one of the commands below |
+| `szmelc list [text]` | all Szmelc software |
+| `szmelc scan` | what is installed: `Local: [0.1.1] / Remote: [17.04.0]` |
+| `szmelc info NAME` | one app in detail |
+| `szmelc detect` | system, package managers with their repositories, tools |
+| `szmelc install NAME...` | installs an app, or a system package when the name is not Szmelc |
+| `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
+| `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
+| `szmelc repo add saur` | adds the signed pacman repository |
+| `szmelc config`, `shell`, `completion` | settings, shell extras, completions |
+
+Every command that changes something first prints the exact commands and asks. `--dry-run` only prints, `--yes` does not ask, `--json` is for scripts.
+
+## How it decides
+
+- **Where from.** On Arch with SAUR set up, the signed package. Everywhere else the app is built from its Git repository into `~/.local/share/szmelc-core` and linked into `~/.local/bin`. Missing build tools come from the system's package manager, as part of the plan you confirm.
+- **What is installed.** Installed packages, builds made by Core, and programs in PATH. Files are read, never run: Go binaries are recognised by their module path, scripts by mentioning Szmelc. A program that only shares the name is ignored.
+- **What is newer.** Versions are ordered exactly like pacman's `vercmp` does. When only a commit is known and it is not the newest one, Core says "different commit" instead of guessing.
+- **What it will not do.** Replace a command it did not install, even one called `szmelc`.
+
+Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.io/szmelc-core/catalog.json) here (what exists and how to build it) and SAUR's `packages.json` (newest versions). They are cached for an hour, and a built-in copy works offline.
+
+## Settings
+
+`~/.config/szmelc-core/config.json`, or `szmelc config OPTION VALUE`. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`), `color` is `auto`, `always` or `never`, and `accent`, `text`, `danger`, `silver`, `mark` and `muted` are the colours.
+
+## Work on it
+
+`make check` is the gate: formatting, vet, tests, completions and version agreement. To add an app, add a record to `internal/catalog/catalog.json` and run `make docs`. To support another package manager, add a row to the table in `internal/platform/managers.go`. `scripts/release` cross-compiles all platforms, and `scripts/release --publish` tags and publishes them.
+
+Windows, macOS and FreeBSD builds compile and pass `go vet`, but only Linux has been tested on real systems (Arch, Debian, Ubuntu, Fedora, openSUSE, Alpine).

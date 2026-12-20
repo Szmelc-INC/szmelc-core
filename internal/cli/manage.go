@@ -1,0 +1,504 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Szmelc-INC/szmelc-core/internal/apps"
+	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
+	"github.com/Szmelc-INC/szmelc-core/internal/platform"
+	"github.com/Szmelc-INC/szmelc-core/internal/ui"
+)
+
+func (a *App) installCmd() *cobra.Command {
+	var user, system, source bool
+	var name string
+	c := &cobra.Command{
+		Use:   "install [name...]",
+		Short: "Install this program, Szmelc apps or any system package",
+		Long: "Without a name: install Szmelc Core itself, for everyone or with --user just for you.\n" +
+			"With names: install Szmelc apps the best way this system offers, as a signed package from\n" +
+			"SAUR on Arch, otherwise built from source in your home directory. A name that is not\n" +
+			"Szmelc goes to the system's own package manager.",
+		Example:           "szmelc install --user\nszmelc install pipefire termo\nszmelc install --system htop",
+		ValidArgsFunction: a.completeApps(false),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return a.installSelf(user, name)
+			}
+			if name != "" {
+				return errors.New("--name only applies to installing szmelc itself")
+			}
+			c, st, err := a.load()
+			if err != nil {
+				return err
+			}
+			p := a.platform()
+			var steps []step
+			var pkgs, native []string
+			tools := []string{}
+			hint := false
+			for _, n := range args {
+				app := c.Find(n)
+				if n == "szmelc" {
+					return errors.New("to install szmelc itself run: szmelc install, or szmelc install --user")
+				}
+				if system || app == nil {
+					native = append(native, n)
+					continue
+				}
+				arch := p.PrimaryMgr == "pacman" && app.Pkg != nil
+				if arch && !source && p.HasRepo("saur") {
+					pkgs = append(pkgs, "saur/"+app.Pkg.Name)
+					continue
+				}
+				if why := apps.CanBuild(app); why != "" {
+					if arch && !source {
+						return fmt.Errorf("%s %s; add the repository first: szmelc repo add saur", app.Name, why)
+					}
+					return fmt.Errorf("%s %s", app.Name, why)
+				}
+				if arch && !source {
+					hint = true
+				}
+				for _, t := range apps.BuildTools(app) {
+					if !platform.Has(t) && !slices.Contains(tools, t) {
+						tools = append(tools, t)
+					}
+				}
+				steps = append(steps, a.buildStep(st, app))
+				for _, need := range app.Needs {
+					if !platform.Has(need) {
+						fmt.Fprintf(a.Err, "note: %s also uses %q, which is not installed\n", app.Name, need)
+					}
+				}
+			}
+			if hint {
+				fmt.Fprintln(a.Err, "note: SAUR has this as a ready, signed package: szmelc repo add saur")
+			}
+			var pre []step
+			m := p.Primary()
+			if len(tools)+len(native) > 0 {
+				if m == nil {
+					return errors.New("no package manager found on this system")
+				}
+				for _, t := range tools {
+					native = append(native, m.PackageFor(t))
+				}
+				argv := p.Command(m, platform.Install, a.Yes, native...)
+				if argv == nil {
+					return fmt.Errorf("%s cannot install packages", m.Name)
+				}
+				pre = append(pre, step{argv: argv})
+			}
+			if len(pkgs) > 0 {
+				pre = append(pre, step{argv: p.Command(m, platform.Install, a.Yes, pkgs...)})
+			}
+			return a.perform("Install", append(pre, steps...))
+		},
+	}
+	fl := c.Flags()
+	fl.BoolVarP(&user, "user", "u", false, "install szmelc itself into "+tilde(apps.BinDir())+", without root")
+	fl.BoolVar(&system, "system", false, "treat every name as a system package")
+	fl.BoolVar(&source, "source", false, "build from source even where a package exists")
+	fl.StringVar(&name, "name", "", "command name for szmelc itself (default \"szmelc\")")
+	c.MarkFlagsMutuallyExclusive("system", "source")
+	return c
+}
+
+func tilde(p string) string {
+	if h, err := os.UserHomeDir(); err == nil && strings.HasPrefix(p, h+string(filepath.Separator)) {
+		return "~" + p[len(h):]
+	}
+	return p
+}
+
+func (a *App) buildStep(st *apps.State, app *catalog.App) step {
+	return step{
+		text: fmt.Sprintf("build %s from %s into %s", app.Name, app.URL(), tilde(apps.BinDir())),
+		run: func() error {
+			a.say("%s", ui.Muted.Render("building "+app.Name+" ..."))
+			r, err := apps.Install(a.ctx, st, app, a.Err)
+			if err != nil {
+				return fmt.Errorf("%s: %w", app.Name, err)
+			}
+			a.ok("%s %s: %s", app.Name, r.Version, strings.Join(r.Bins, ", "))
+			a.pathHint(apps.BinDir())
+			return nil
+		},
+	}
+}
+
+func (a *App) pathHint(dir string) {
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if d == dir {
+			return
+		}
+	}
+	a.say("%s is not in PATH; run: szmelc on shell", tilde(dir))
+}
+
+func (a *App) installSelf(user bool, name string) error {
+	if name == "" {
+		name = "szmelc"
+	}
+	if strings.ContainsAny(name, "/\\ ") || strings.HasPrefix(name, "-") {
+		return fmt.Errorf("bad command name %q", name)
+	}
+	self, err := apps.Self()
+	if err != nil {
+		return err
+	}
+	dir := apps.SystemBin()
+	if user || runtime.GOOS == "windows" {
+		dir = apps.BinDir()
+	}
+	file := name
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	target := filepath.Join(dir, file)
+	if t, err := filepath.EvalSymlinks(target); err == nil && t == self {
+		a.ok("already running from %s", target)
+		return nil
+	}
+	if err := apps.CheckTarget(target); err != nil {
+		return err
+	}
+	// Another program with this name earlier in PATH would hide the new one.
+	if p, err := exec.LookPath(name); err == nil && p != target && !apps.IsCore(p) {
+		fmt.Fprintf(a.Err, "note: %s is a different program called %q; whichever comes first in PATH wins\n", p, name)
+	}
+	p := a.platform()
+	s := step{text: "copy szmelc to " + target, run: func() error {
+		b, err := os.ReadFile(self)
+		if err != nil {
+			return err
+		}
+		return apps.PutSelf(target, b)
+	}}
+	if !writable(dir) {
+		if user || p.Elevate == "" && !p.Root {
+			return fmt.Errorf("cannot write to %s; try: szmelc install --user", dir)
+		}
+		s = step{argv: p.AsRoot("install", "-Dm755", self, target)}
+	}
+	if err := a.perform("Install Szmelc Core", []step{s}); err != nil || a.DryRun {
+		return err
+	}
+	a.ok("%s is ready", target)
+	a.pathHint(dir)
+	a.say("Next: %s", ui.Accent.Render(name+" list"))
+	return nil
+}
+
+// writable checks the directory, or the nearest existing parent.
+func writable(dir string) bool {
+	for {
+		st, err := os.Stat(dir)
+		if err == nil && st.IsDir() {
+			f, err := os.CreateTemp(dir, ".szmelc-*")
+			if err != nil {
+				return false
+			}
+			f.Close()
+			return os.Remove(f.Name()) == nil
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
+}
+
+func (a *App) updateCmd() *cobra.Command {
+	return &cobra.Command{
+		Use: "update [name...]", Aliases: []string{"upgrade"}, Short: "Update everything Szmelc, or only the named apps",
+		Long: "Update Szmelc software, including this program. Apps installed as Arch packages are updated\n" +
+			"with the rest of the system, because pacman does not support partial upgrades.",
+		Example: "szmelc update\nszmelc update --dry-run", ValidArgsFunction: a.completeApps(true),
+		RunE: func(_ *cobra.Command, args []string) error {
+			a.Refresh = true
+			c, st, err := a.load()
+			if err != nil {
+				return err
+			}
+			all := append([]apps.Status{a.selfStatus(c)}, apps.Scan(a.ctx, c, st)...)
+			want := map[string]bool{}
+			for _, n := range args {
+				if app := c.Find(n); app != nil {
+					n = app.Name
+				} else if n != "szmelc" {
+					return unknown(n)
+				}
+				want[n] = true
+			}
+			p := a.platform()
+			var steps []step
+			syu := false
+			for _, s := range all {
+				if !s.Update || len(want) > 0 && !want[s.Name] {
+					continue
+				}
+				switch {
+				case s.Via == apps.ViaPacman && !p.HasRepo("saur"):
+					a.say("%s comes from SAUR, which is not set up here; run: szmelc repo add saur", s.Name)
+				case s.Via == apps.ViaPacman:
+					syu = true
+				case s.Via == apps.ViaCore:
+					steps = append(steps, a.buildStep(st, s.App))
+				case s.Name == "szmelc":
+					steps = append(steps, a.updateSelfStep(s))
+				default:
+					a.say("%s at %s was installed by other means; update it the same way", s.Name, s.Path)
+				}
+			}
+			if syu {
+				steps = append([]step{{argv: p.Command(p.Primary(), platform.Upgrade, a.Yes)}}, steps...)
+			}
+			if len(steps) == 0 {
+				a.ok("nothing to update")
+				return nil
+			}
+			return a.perform("Update", steps)
+		},
+	}
+}
+
+func (a *App) updateSelfStep(s apps.Status) step {
+	return step{text: fmt.Sprintf("replace %s: %s with %s", s.Path, s.Local, s.Remote), run: func() error {
+		b, err := apps.DownloadSelf(a.ctx, s.Remote)
+		if err != nil {
+			return err
+		}
+		if writable(filepath.Dir(s.Path)) {
+			err = apps.PutSelf(s.Path, b)
+		} else {
+			var t *os.File
+			if t, err = os.CreateTemp("", "szmelc-*"); err != nil {
+				return err
+			}
+			defer os.Remove(t.Name())
+			_, err = t.Write(b)
+			if err = errors.Join(err, t.Close()); err != nil {
+				return err
+			}
+			argv := a.platform().AsRoot("install", "-m755", t.Name(), s.Path)
+			c := exec.CommandContext(a.ctx, argv[0], argv[1:]...)
+			c.Stdin, c.Stdout, c.Stderr = a.In, a.Out, a.Err
+			err = c.Run()
+		}
+		if err == nil {
+			a.ok("szmelc %s", s.Remote)
+		}
+		return err
+	}}
+}
+
+func (a *App) uninstallCmd() *cobra.Command {
+	return &cobra.Command{
+		Use: "uninstall [name...]", Aliases: []string{"remove", "rm"}, Short: "Remove Szmelc apps, or this program when no name is given",
+		Example: "szmelc uninstall termo\nszmelc uninstall", ValidArgsFunction: a.completeApps(true),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 || len(args) == 1 && args[0] == "szmelc" {
+				return a.uninstallSelf()
+			}
+			c, st, err := a.load()
+			if err != nil {
+				return err
+			}
+			p := a.platform()
+			var steps []step
+			var pkgs []string
+			for _, n := range args {
+				app := c.Find(n)
+				if app == nil {
+					return unknown(n)
+				}
+				s := apps.Scan(a.ctx, &catalog.Catalog{Apps: []catalog.App{*app}}, st)[0]
+				switch s.Via {
+				case apps.ViaCore:
+					steps = append(steps, step{text: "remove " + app.Name + " and its commands: " + strings.Join(app.Programs(), ", "),
+						run: func() error {
+							err := apps.Remove(st, app.Name)
+							if err == nil {
+								a.ok("%s removed", app.Name)
+							}
+							return err
+						}})
+				case apps.ViaPacman:
+					pkgs = append(pkgs, s.Package)
+				case apps.ViaPath:
+					return fmt.Errorf("%s was not installed by szmelc; it is at %s", app.Name, s.Path)
+				default:
+					return fmt.Errorf("%s is not installed", app.Name)
+				}
+			}
+			if len(pkgs) > 0 {
+				steps = append([]step{{argv: p.Command(p.Primary(), platform.Remove, a.Yes, pkgs...)}}, steps...)
+			}
+			return a.perform("Uninstall", steps)
+		},
+	}
+}
+
+func (a *App) uninstallSelf() error {
+	self, err := apps.Self()
+	if err != nil {
+		return err
+	}
+	st, err := apps.LoadState()
+	if err != nil {
+		return err
+	}
+	p := a.platform()
+	var steps []step
+	switch {
+	case apps.OwnedByPacman(self):
+		steps = []step{{argv: p.Command(p.Primary(), platform.Remove, a.Yes, "szmelc")}}
+	case !apps.InstalledSelf(self):
+		return fmt.Errorf("szmelc is not installed, this copy runs from %s", self)
+	case writable(filepath.Dir(self)):
+		steps = []step{{text: "remove " + self, run: func() error {
+			if runtime.GOOS == "windows" {
+				return os.Rename(self, self+".old")
+			}
+			return os.Remove(self)
+		}}}
+	default:
+		steps = []step{{argv: p.AsRoot("rm", "--", self)}}
+	}
+	if f, on := shellHook(); on {
+		steps = append([]step{{text: "remove the szmelc block from " + tilde(f), run: func() error { return setShellHook(false) }}}, steps...)
+	}
+	if err := a.perform("Uninstall Szmelc Core", steps); err != nil || a.DryRun {
+		return err
+	}
+	a.ok("szmelc removed")
+	if len(st.Apps) > 0 {
+		a.say("Apps it built still work and stay in %s", tilde(apps.DataDir()))
+	}
+	return nil
+}
+
+func (a *App) switchCmd(verb string) *cobra.Command {
+	short := map[string]string{
+		"on":     "Switch on an app, or the shell extras (szmelc on shell)",
+		"off":    "Switch off without uninstalling",
+		"toggle": "Flip between on and off",
+	}[verb]
+	return &cobra.Command{
+		Use: verb + " <name>", Short: short,
+		Long: short + ".\n\nApps built by Core lose or regain their commands; the build stays in place. Packaged apps\n" +
+			"have their systemd services enabled or disabled. \"shell\" is the block of aliases, functions\n" +
+			"and PATH in your shell's startup file.",
+		Example: "szmelc " + verb + " termo\nszmelc " + verb + " shell", Args: cobra.ExactArgs(1),
+		ValidArgsFunction: func(cmd *cobra.Command, args []string, s string) ([]cobra.Completion, cobra.ShellCompDirective) {
+			out, d := a.completeApps(true)(cmd, args, s)
+			return append(out, cobra.CompletionWithDesc("shell", "aliases, functions and PATH")), d
+		},
+		RunE: func(_ *cobra.Command, args []string) error {
+			if args[0] == "shell" {
+				f, on := shellHook()
+				want := verb == "on" || verb == "toggle" && !on
+				if on == want {
+					a.ok("shell extras are already %s", onOff(on))
+					return nil
+				}
+				text := "add the szmelc block to " + tilde(f)
+				if !want {
+					text = "remove the szmelc block from " + tilde(f)
+				}
+				err := a.perform("Shell extras", []step{{text: text, run: func() error { return setShellHook(want) }}})
+				if err == nil && !a.DryRun {
+					a.ok("shell extras are %s, from the next shell on", onOff(want))
+				}
+				return err
+			}
+			c, st, err := a.load()
+			if err != nil {
+				return err
+			}
+			app := c.Find(args[0])
+			if app == nil {
+				return unknown(args[0])
+			}
+			if r, ok := st.Apps[app.Name]; ok {
+				want := verb == "on" || verb == "toggle" && r.Off
+				if !r.Off == want {
+					a.ok("%s is already %s", app.Name, onOff(want))
+					return nil
+				}
+				if a.DryRun {
+					a.say("would switch %s %s", app.Name, onOff(want))
+					return nil
+				}
+				if err := apps.Switch(st, app.Name, want); err != nil {
+					return err
+				}
+				a.ok("%s is %s", app.Name, onOff(want))
+				return nil
+			}
+			s := apps.Scan(a.ctx, &catalog.Catalog{Apps: []catalog.App{*app}}, st)[0]
+			if s.Via == "" {
+				return fmt.Errorf("%s is not installed", app.Name)
+			}
+			system, user := []string{}, []string{}
+			if s.Via == apps.ViaPacman && platform.Has("systemctl") {
+				system, user = apps.Units(s.Package)
+			}
+			var steps []step
+			for _, g := range []struct {
+				user  bool
+				units []string
+			}{{true, user}, {false, system}} {
+				for _, u := range g.units {
+					if strings.Contains(u, "@.") { // templates need an instance name
+						continue
+					}
+					argv := []string{"systemctl"}
+					if g.user {
+						argv = append(argv, "--user")
+					}
+					enabled := exec.Command(argv[0], append(argv[1:len(argv):len(argv)], "--quiet", "is-enabled", u)...).Run() == nil
+					if verb == "on" && enabled || verb == "off" && !enabled {
+						continue
+					}
+					act := "enable"
+					if enabled {
+						act = "disable"
+					}
+					argv = append(argv, act, "--now", u)
+					if !g.user {
+						argv = a.platform().AsRoot(argv...)
+					}
+					steps = append(steps, step{argv: argv})
+				}
+			}
+			if len(system)+len(user) == 0 {
+				return fmt.Errorf("%s has nothing to switch: it is a %s install without services", app.Name, s.Via)
+			}
+			if len(steps) == 0 {
+				a.ok("%s is already %s", app.Name, verb)
+				return nil
+			}
+			return a.perform("Services of "+app.Name, steps)
+		},
+	}
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}

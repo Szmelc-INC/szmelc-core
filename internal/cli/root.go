@@ -1,0 +1,252 @@
+// Package cli is the command line of Szmelc Core.
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime/debug"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Szmelc-INC/szmelc-core/internal/apps"
+	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
+	"github.com/Szmelc-INC/szmelc-core/internal/platform"
+	"github.com/Szmelc-INC/szmelc-core/internal/ui"
+)
+
+// Version is set at build time.
+var Version = "0.1.0-dev"
+
+// App carries what commands share.
+type App struct {
+	Out, Err io.Writer
+	In       io.Reader
+
+	JSON, Yes, DryRun, Refresh, NoColor bool
+
+	cfg    config
+	info   *platform.Info
+	ctx    context.Context
+	RunTUI func(*App) error
+	warned bool
+}
+
+// NewRoot builds the command tree.
+func NewRoot(a *App) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "szmelc",
+		Short: "The base of all Szmelc software",
+		Long: "Szmelc Core finds, installs, updates and switches Szmelc software on any system, using\n" +
+			"whatever package manager and tools are already there. Run without arguments on a\n" +
+			"terminal to open the TUI.",
+		Version:       Version,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			a.ctx = cmd.Context()
+			cfg, err := loadConfig()
+			a.cfg = cfg
+			mode := cfg.Color
+			if a.NoColor {
+				mode = "never"
+			}
+			ui.Setup(mode, cfg.Palette, a.Out)
+			if cfg.Elevate != "" && os.Getenv("SZMELC_ELEVATE") == "" {
+				os.Setenv("SZMELC_ELEVATE", cfg.Elevate)
+			}
+			return err
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if a.RunTUI != nil && ui.IsTerminal(a.Out) && ui.IsTerminal(a.In) && !a.JSON {
+				return a.RunTUI(a)
+			}
+			return cmd.Help()
+		},
+	}
+	root.SetOut(a.Out)
+	root.SetErr(a.Err)
+	root.SetVersionTemplate("szmelc {{.Version}}\n")
+	pf := root.PersistentFlags()
+	pf.BoolVar(&a.JSON, "json", false, "machine-readable JSON output")
+	pf.BoolVar(&a.NoColor, "no-color", false, "disable colours (also honours NO_COLOR)")
+	pf.BoolVarP(&a.Yes, "yes", "y", false, "do not ask for confirmation")
+	pf.BoolVarP(&a.DryRun, "dry-run", "n", false, "show what would be done and stop")
+	pf.BoolVar(&a.Refresh, "refresh", false, "download the lists again instead of using the cache")
+
+	groups := []struct {
+		id, title string
+		cmds      []*cobra.Command
+	}{
+		{"find", "Find", []*cobra.Command{a.listCmd(), a.scanCmd(), a.infoCmd(), a.detectCmd()}},
+		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.repoCmd()}},
+		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.tuiCmd(), a.versionCmd()}},
+	}
+	for _, g := range groups {
+		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
+		for _, c := range g.cmds {
+			c.GroupID = g.id
+			root.AddCommand(c)
+		}
+	}
+	root.SetHelpCommandGroupID("setup")
+	root.SetCompletionCommandGroupID("setup")
+	installHelp(root)
+	return root
+}
+
+// Main runs the program and returns its exit code.
+func Main(ctx context.Context, tui func(*App) error) int {
+	a := &App{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, RunTUI: tui}
+	err := NewRoot(a).ExecuteContext(ctx)
+	if err == nil {
+		return 0
+	}
+	var ee *exec.ExitError
+	fmt.Fprintln(a.Err, ui.Danger.Render("szmelc:"), err)
+	if errors.As(err, &ee) && ee.ExitCode() > 0 {
+		return ee.ExitCode()
+	}
+	return 1
+}
+
+func (a *App) platform() *platform.Info {
+	if a.info == nil {
+		a.info = platform.Detect()
+	}
+	return a.info
+}
+
+// load returns the catalog and the state. Being offline is worth one line on
+// stderr, not a failure.
+func (a *App) load() (*catalog.Catalog, *apps.State, error) {
+	st, err := apps.LoadState()
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := catalog.Load(a.ctx, a.Refresh)
+	if c == nil {
+		return nil, nil, err
+	}
+	if err != nil && !a.warned {
+		a.warned = true
+		fmt.Fprintln(a.Err, ui.Muted.Render("versions may be old, using the "+c.Source+" list: "+firstCause(err)))
+	}
+	return c, st, nil
+}
+
+// firstCause keeps the first line of an error: both lists usually fail alike.
+func firstCause(err error) string {
+	l, _, _ := strings.Cut(err.Error(), "\n")
+	return l
+}
+
+func (a *App) printJSON(v any) error {
+	e := json.NewEncoder(a.Out)
+	e.SetIndent("", "  ")
+	return e.Encode(v)
+}
+
+func (a *App) title(s string)         { fmt.Fprintln(a.Out, ui.Title.Render(s)) }
+func (a *App) say(f string, v ...any) { fmt.Fprintf(a.Out, "  "+f+"\n", v...) }
+func (a *App) ok(f string, v ...any) {
+	fmt.Fprintln(a.Out, "  "+ui.Accent.Render("✓")+" "+fmt.Sprintf(f, v...))
+}
+
+// step is one action of a plan: either a command or a function.
+type step struct {
+	text string
+	argv []string
+	run  func() error
+}
+
+// perform shows the plan, asks once, then runs it. Every change to the system
+// goes through here, so nothing happens that was not shown first.
+func (a *App) perform(what string, steps []step) error {
+	if len(steps) == 0 {
+		return nil
+	}
+	a.title(what)
+	for _, s := range steps {
+		if s.argv != nil {
+			a.say("%s %s", ui.Silver.Render("$"), quote(s.argv))
+		} else {
+			a.say("%s %s", ui.Silver.Render("·"), s.text)
+		}
+	}
+	if a.DryRun {
+		a.say("%s", ui.Muted.Render("dry run: nothing was changed"))
+		return nil
+	}
+	if !a.Yes {
+		if !ui.IsTerminal(a.In) {
+			return errors.New("confirmation needed: run again with --yes")
+		}
+		fmt.Fprint(a.Out, "\n  Continue? [Y/n] ")
+		l, err := bufio.NewReader(a.In).ReadString('\n')
+		l = strings.ToLower(strings.TrimSpace(l))
+		if err != nil || l != "" && l != "y" && l != "yes" && l != "t" && l != "tak" {
+			return errors.New("cancelled, nothing was changed")
+		}
+	}
+	// One app that fails to build must not stop the others; a failed command
+	// does stop the plan, because later steps may depend on it.
+	var failed error
+	for _, s := range steps {
+		if s.run != nil {
+			if err := s.run(); err != nil {
+				failed = errors.Join(failed, err)
+			}
+			continue
+		}
+		c := exec.CommandContext(a.ctx, s.argv[0], s.argv[1:]...)
+		c.Stdin, c.Stdout, c.Stderr = a.In, a.Out, a.Err
+		if err := c.Run(); err != nil {
+			return errors.Join(failed, fmt.Errorf("%s: %w", quote(s.argv), err))
+		}
+	}
+	return failed
+}
+
+func quote(argv []string) string {
+	out := make([]string, len(argv))
+	for i, s := range argv {
+		if s == "" || strings.ContainsAny(s, " \t\n'\"\\$`*?[](){}<>|&;#~") {
+			s = "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+		}
+		out[i] = s
+	}
+	return strings.Join(out, " ")
+}
+
+func (a *App) tuiCmd() *cobra.Command {
+	return &cobra.Command{Use: "tui", Short: "Open the interactive terminal UI", Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			if !ui.IsTerminal(a.Out) || !ui.IsTerminal(a.In) {
+				return errors.New("the TUI needs a terminal")
+			}
+			return a.RunTUI(a)
+		}}
+}
+
+func (a *App) versionCmd() *cobra.Command {
+	return &cobra.Command{Use: "version", Short: "Print version information", Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			p := a.platform()
+			v := map[string]string{"version": Version, "os": p.OS, "arch": p.Arch}
+			if bi, ok := debug.ReadBuildInfo(); ok {
+				v["go"] = bi.GoVersion
+			}
+			if a.JSON {
+				return a.printJSON(v)
+			}
+			fmt.Fprintf(a.Out, "szmelc %s %s/%s %s\n", v["version"], v["os"], v["arch"], v["go"])
+			return nil
+		}}
+}

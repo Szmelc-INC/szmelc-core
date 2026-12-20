@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Szmelc Core</title>
+<meta name="description" content="The base of all Szmelc software: find, install, update and switch it on any system.">
+<style>
+:root{color-scheme:dark}
+body{margin:0 auto;max-width:44rem;padding:12vh 1.25rem 4rem;background:#0b0b0b;color:#dcdcdc;font:1rem/1.6 system-ui,sans-serif}
+h1{margin:0;font-size:2.25rem;color:#fff}
+pre{display:flex;gap:1rem;align-items:center;margin:.5rem 0 1.5rem;padding:.9rem 1rem;background:#131313;border:1px solid #262626;border-radius:6px}
+code{overflow-x:auto;flex:1;font:.9rem/1.5 ui-monospace,monospace}
+button{border:0;border-radius:4px;padding:.4rem .8rem;background:#105c5c;color:#fff;font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid #7fffd4;outline-offset:2px}
+a{color:#1f8a8a}
+p.q{color:#c0c0c0}
+</style>
+<h1>Szmelc Core</h1>
+<p>One small program that finds, installs, updates and switches all Szmelc software, on any system.</p>
+<p class="q">Try it in this terminal session, nothing gets installed:</p>
+<pre><code>eval "$(curl -fsSL https://szmelc-inc.github.io/szmelc-core/get)"</code><button type="button">Copy</button></pre>
+<p class="q">Windows, in PowerShell:</p>
+<pre><code>irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex</code><button type="button">Copy</button></pre>
+<p class="q">Then keep it:</p>
+<pre><code>szmelc install --user</code><button type="button">Copy</button></pre>
+<p><a href="https://github.com/Szmelc-INC/szmelc-core">Source and documentation</a> · <a href="get">Read the script</a> · <a href="https://szmelc-inc.github.io/SAUR/">SAUR packages</a> · <a href="https://szmelc.com">szmelc.com</a></p>
+<script>
+for (const b of document.querySelectorAll('button')) b.onclick = async () => {
+  await navigator.clipboard.writeText(b.previousElementSibling.textContent)
+  b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500)
+}
+</script>
+</html>

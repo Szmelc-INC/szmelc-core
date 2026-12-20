@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# release [VERSION]: build every platform into dist/. With --publish, also tag the
+# current commit and create the GitHub release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+publish=
+[[ ${1:-} == --publish ]] && { publish=1; shift; }
+v=${1:-$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)}
+rm -rf dist && mkdir dist
+one() {
+  local v=$1 os=${2%/*} arch=${2#*/} out
+  out=dist/szmelc_${os}_$arch
+  [[ $os == windows ]] && out+=.exe
+  CGO_ENABLED=0 GOARM=6 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X github.com/Szmelc-INC/szmelc-core/internal/cli.Version=$v" -o "$out" .
+  [[ $os == windows ]] || gzip -9n "$out"
+}
+export -f one
+printf '%s\n' linux/{amd64,arm64,arm,386,riscv64} darwin/{amd64,arm64} freebsd/{amd64,arm64} windows/{amd64,arm64} |
+  xargs -P 4 -I{} bash -euo pipefail -c 'one "$@"' _ "$v" {}
+(cd dist && sha256sum szmelc_* >SHA256SUMS)
+ls -l dist
+[[ $publish ]] || exit 0
+[[ -z $(git status --porcelain) ]] || { echo "commit your changes first" >&2; exit 1; }
+git tag -a "v$v" -m "Szmelc Core $v"
+git push origin "v$v"
+gh release create "v$v" dist/* --title "Szmelc Core $v" --generate-notes

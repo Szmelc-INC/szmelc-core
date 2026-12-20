@@ -1,0 +1,81 @@
+# Szmelc Core, try it without installing anything. Use it from your shell:
+#
+#   eval "$(curl -fsSL https://szmelc-inc.github.io/szmelc-core/get)"
+#   eval "$(wget -qO- https://szmelc-inc.github.io/szmelc-core/get)"
+#
+# It downloads one program to a private temporary directory, checks it against
+# the release checksums and adds the alias "szmelc" to this session only. After a
+# reboot nothing is left, unless you run: szmelc install --user
+# Works in sh, dash, ash, bash, zsh and ksh. Nothing here needs root.
+
+# The body runs in a subshell: it cannot change or close your shell.
+__szmelc_get() (
+  set -u
+  url=${SZMELC_GET_URL:-https://github.com/Szmelc-INC/szmelc-core/releases/latest/download}
+  say() { printf 'szmelc: %s\n' "$*" >&2; }
+  has() { command -v "$1" >/dev/null 2>&1; }
+  load() { # URL FILE
+    if has curl; then curl -fsSL --retry 2 -o "$2" "$1"
+    elif has wget; then wget -qO "$2" "$1"
+    elif has fetch; then fetch -qo "$2" "$1"
+    else say "curl or wget is needed"; return 1; fi
+  }
+
+  case $(uname -s) in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    FreeBSD) os=freebsd ;;
+    *) say "no build for $(uname -s); on Windows use get.ps1"; exit 1 ;;
+  esac
+  case $(uname -m) in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64|armv8*) arch=arm64 ;;
+    armv6*|armv7*) arch=arm ;;
+    i?86) arch=386 ;;
+    riscv64) arch=riscv64 ;;
+    *) say "no build for $(uname -m)"; exit 1 ;;
+  esac
+  # A 32-bit system can run on a 64-bit kernel, and then uname misleads.
+  if [ "$os" = linux ] && has getconf && [ "$(getconf LONG_BIT 2>/dev/null)" = 32 ]; then
+    case $arch in amd64) arch=386 ;; arm64) arch=arm ;; esac
+  fi
+  file=szmelc_${os}_$arch.gz
+
+  # /tmp is shared: use a directory that only this user can write to, and refuse
+  # one that somebody else prepared. The second place helps where /tmp is noexec.
+  umask 077
+  for dir in "${TMPDIR:-/tmp}/szmelc-$(id -u)" "${XDG_CACHE_HOME:-$HOME/.cache}/szmelc-core/session"; do
+    mkdir -p "$dir" 2>/dev/null
+    if [ ! -d "$dir" ] || [ -h "$dir" ] || [ ! -O "$dir" ]; then continue; fi
+    chmod 700 "$dir" || continue
+    tmp=$dir/get.$$ # several terminals may run this at once
+    mkdir "$tmp" 2>/dev/null || [ -d "$tmp" ] || continue
+    trap 'rm -rf "$tmp"' EXIT
+    load "$url/$file" "$tmp/gz" && load "$url/SHA256SUMS" "$tmp/sums" ||
+      { say "download failed: $url/$file"; exit 1; }
+    want=$(sed -n "s/^\([0-9a-f]\{64\}\)  *\*\{0,1\}$file\$/\1/p" "$tmp/sums")
+    if has sha256sum; then sum=$(sha256sum <"$tmp/gz")
+    elif has shasum; then sum=$(shasum -a 256 <"$tmp/gz")
+    elif has sha256; then sum=$(sha256 -q <"$tmp/gz")
+    elif has openssl; then sum=$(openssl dgst -sha256 -r <"$tmp/gz")
+    else say "cannot check the download: sha256sum, shasum or openssl is needed"; exit 1; fi
+    if [ -z "$want" ] || [ "${sum%% *}" != "$want" ]; then
+      say "wrong checksum, the download was deleted"; exit 1
+    fi
+    gzip -dc "$tmp/gz" >"$tmp/szmelc" && chmod 700 "$tmp/szmelc" && mv -f "$tmp/szmelc" "$dir/szmelc" || exit 1
+    if "$dir/szmelc" --version >/dev/null 2>&1; then printf '%s\n' "$dir/szmelc"; exit 0; fi
+  done
+  say "found no directory to run from"
+  exit 1
+)
+
+if __szmelc_bin=$(__szmelc_get); then
+  # shellcheck disable=SC2139 # the path is meant to be fixed now
+  alias szmelc="SZMELC_SESSION=1 '$__szmelc_bin'"
+  case $- in
+    *i*) printf '%s\n' "$("$__szmelc_bin" --version) is ready in this session. Try: szmelc   Keep it: szmelc install --user" ;;
+    *) printf '%s\n' "$("$__szmelc_bin" --version) is at $__szmelc_bin" "Keep it: $__szmelc_bin install --user" ;;
+  esac
+fi
+unset __szmelc_bin
+unset -f __szmelc_get

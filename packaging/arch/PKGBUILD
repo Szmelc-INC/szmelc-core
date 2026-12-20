@@ -1,0 +1,44 @@
+# Maintainer: serainox420
+# Szmelc Core. SAUR (https://github.com/Szmelc-INC/SAUR) builds this file from main.
+
+pkgname=szmelc
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='The base of all Szmelc software: find, install, update and switch it on any system (CLI + TUI)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Szmelc-INC/szmelc-core'
+license=('MIT')
+makedepends=('git' 'go')
+optdepends=(
+  'git: build apps from source'
+  'go: build Go apps from source'
+)
+options=('!debug')
+# An experimental SAUR build names the exact commit to package.
+_ref='branch=main'
+if [[ ${SAUR_CHANNEL:-} == experimental && ${SAUR_EX_SOURCE:-} == *@* ]]; then
+  _ref="commit=${SAUR_EX_SOURCE##*@}"
+fi
+source=("$pkgname::git+$url.git#$_ref")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname"
+  export CGO_ENABLED=0
+  go build -trimpath -ldflags "-s -w -X github.com/Szmelc-INC/szmelc-core/internal/cli.Version=$pkgver" -o szmelc .
+}
+
+check() {
+  cd "$pkgname"
+  go test ./...
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 szmelc "$pkgdir/usr/bin/szmelc"
+  install -Dm644 completions/szmelc.bash "$pkgdir/usr/share/bash-completion/completions/szmelc"
+  install -Dm644 completions/_szmelc "$pkgdir/usr/share/zsh/site-functions/_szmelc"
+  install -Dm644 completions/szmelc.fish "$pkgdir/usr/share/fish/vendor_completions.d/szmelc.fish"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

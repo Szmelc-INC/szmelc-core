@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# osmatrix: build every Go app of the catalog for each operating system Core
+# supports and write the result into its "os" field, so that a list never offers
+# an app that cannot be built there. An app that builds everywhere gets no "os".
+# Needs git, go and jq.
+#
+#   scripts/osmatrix           update internal/catalog/catalog.json and docs/
+#   scripts/osmatrix --check   only report; exit 1 when the catalog is out of date
+#   scripts/osmatrix NAME...   only these apps
+#
+# Clones are kept in ${XDG_CACHE_HOME:-~/.cache}/szmelc-core/osmatrix.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+check=
+[[ ${1:-} == --check ]] && { check=1; shift; }
+catalog=internal/catalog/catalog.json
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/szmelc-core/osmatrix
+systems=(linux darwin freebsd windows)
+mkdir -p "$cache"
+
+# "pin_os": true marks an "os" set by hand (an app for PipeWire compiles on
+# macOS but is no use there); such records are left alone.
+apps=$(jq -r '.apps[] | select(.build.type == "go" and (.pin_os | not)) | [.name, .repo, (.build.out | [.[]] | join(" "))] | @tsv' "$catalog")
+stale=0
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cp "$catalog" "$tmp"
+while IFS=$'\t' read -r name repo pkgs; do
+  if (($#)) && [[ " $* " != *" $name "* ]]; then continue; fi
+  dir=$cache/$name
+  if [[ -d $dir/.git ]]; then
+    git -C "$dir" fetch -q --depth 1 origin HEAD && git -C "$dir" reset -q --hard FETCH_HEAD
+  else
+    git clone -q --depth 1 "https://github.com/$repo" "$dir"
+  fi
+  ok=()
+  for os in "${systems[@]}"; do
+    # shellcheck disable=SC2086 # several packages
+    if (cd "$dir" && CGO_ENABLED=0 GOOS=$os GOARCH=amd64 GOFLAGS=-mod=mod go build -o /dev/null $pkgs) >/dev/null 2>&1; then
+      ok+=("$os")
+    fi
+  done
+  if ((${#ok[@]} == 0)); then # an empty "os" would mean "any": leave the record alone
+    printf '%-16s %s\n' "$name" "builds nowhere, check it by hand" >&2
+    continue
+  fi
+  want=
+  if ((${#ok[@]} < ${#systems[@]})); then
+    want=$(printf '"%s", ' "${ok[@]}")
+    want="\"os\": [${want%, }], "
+  fi
+  have=$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .os // [] | join(" ")' "$catalog")
+  printf '%-16s %s\n' "$name" "${ok[*]:-nothing builds}"
+  [[ $have == "${ok[*]}" || (-z $have && -z $want) ]] && continue
+  stale=1
+  # One app per line: drop the old "os" and put the new one before "build".
+  sed -i -E "/\{\"name\": \"$name\",/{s/\"os\": \[[^]]*\], //; s/, \"build\": /, ${want}\"build\": /}" "$tmp"
+done <<<"$apps"
+
+if ((!stale)); then echo "catalog is up to date"; exit 0; fi
+if [[ $check ]]; then echo "catalog is out of date: run scripts/osmatrix" >&2; exit 1; fi
+jq -e . "$tmp" >/dev/null
+cp "$tmp" "$catalog"
+cp -f "$catalog" docs/catalog.json
+echo "updated $catalog and docs/catalog.json"

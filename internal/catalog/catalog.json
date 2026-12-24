@@ -12,7 +12,7 @@
     {"name": "modern-shell", "repo": "Szmelc-INC/Modern-Shell", "desc": "Modular, colorful zsh environment with snapshots", "module": "github.com/Szmelc-INC/Modern-Shell", "bins": ["msh", "msh-setup"]},
     {"name": "ocr", "repo": "Szmelc-INC/OCR", "desc": "Optical character recognition from the screen", "os": ["linux"], "bins": ["ocr"]},
     {"name": "password123", "repo": "Szmelc-INC/Password123", "desc": "Zero-knowledge cryptography lab", "module": "github.com/Szmelc-INC/Password123", "build": {"type": "go", "out": {"p123": "./cmd/p123"}}},
-    {"name": "pipefire", "repo": "Szmelc-INC/pipefire", "desc": "Control plane, router and self-healing doctor for PipeWire", "os": ["linux"], "module": "github.com/Szmelc-INC/pipefire", "needs": ["pw-dump", "wpctl"], "build": {"type": "go", "out": {"pipefire": "."}}},
+    {"name": "pipefire", "repo": "Szmelc-INC/pipefire", "desc": "Control plane, router and self-healing doctor for PipeWire", "os": ["linux"], "pin_os": true, "module": "github.com/Szmelc-INC/pipefire", "needs": ["pw-dump", "wpctl"], "build": {"type": "go", "out": {"pipefire": "."}}},
     {"name": "pkmax", "repo": "Szmelc-INC/PackerMax", "desc": "Compress, split and extract archives", "needs": ["bash"], "build": {"type": "copy", "out": {"pkmax": "packermax.sh"}}},
     {"name": "saur", "repo": "Szmelc-INC/SAUR", "desc": "Builder and manager of the signed Szmelc pacman repository", "os": ["linux"], "needs": ["bash", "pacman", "jq"], "build": {"type": "copy", "out": {"saur": "bin/saur"}}},
     {"name": "sernicord", "repo": "Szmelc-INC/Sernicord", "desc": "A better Vencord+ for devs and serniks", "os": ["linux"], "bins": ["sernicord"]},

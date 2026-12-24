@@ -54,6 +54,7 @@ type App struct {
 	Module string   `json:"module,omitempty"` // Go module path, identifies installed binaries
 	Bins   []string `json:"bins,omitempty"`   // programs, when there is no build recipe
 	OS     []string `json:"os,omitempty"`     // empty: any
+	PinOS  bool     `json:"pin_os,omitempty"` // os is set by hand, scripts/osmatrix leaves it alone
 	Needs  []string `json:"needs,omitempty"`  // programs it uses at run time
 	Build  *Build   `json:"build,omitempty"`  // absent: only as an Arch package
 	Pkg    *Package `json:"package,omitempty"`

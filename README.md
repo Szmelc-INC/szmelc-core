@@ -12,7 +12,7 @@
 eval "$(curl -fsSL https://szmelc-inc.github.io/szmelc-core/get)"
 ```
 
-This installs nothing. It puts one checked binary in a private directory under `/tmp` and adds the alias `szmelc` to this terminal session. After a reboot it is gone. No curl? Use `wget -qO-` instead of `curl -fsSL`. On Windows (PowerShell): `irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex`.
+This installs nothing. It puts one checked binary in a private directory under `/tmp` and adds the alias `szmelc` to this terminal session. After a reboot it is gone. No curl? Use `wget -qO-` instead of `curl -fsSL`. On Windows (PowerShell): `irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex`; there `szmelc install --user` also adds its folder to your user PATH, so new windows and tabs know the command. Lists show only software that runs on your system, plus whatever is already installed.
 
 To keep it:
 

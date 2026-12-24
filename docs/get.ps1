@@ -1,6 +1,6 @@
 # Szmelc Core for Windows, without installing anything:
 #   irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex
-# Downloads one program to %TEMP%, checks it and adds the alias "szmelc" to this session.
+# Downloads one program to %TEMP%, checks it and adds the command "szmelc" to this session.
 & {
   # Settings from the user's profile must not change what this does: -WhatIf
   # or -Confirm defaults would skip or stop every step. They are reset only
@@ -27,7 +27,21 @@
   Get-ChildItem $dir -Filter 'szmelc.exe.*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
   if (Test-Path $exe) { Move-Item -Force $exe "$exe.$PID.old" }
   Move-Item -Force "$exe.new" $exe
-  $env:SZMELC_SESSION = '1'
-  Set-Alias szmelc $exe -Scope Global
+  # "szmelc" is a function, not an alias: the temporary copy gets SZMELC_SESSION
+  # only while it runs, and after "szmelc install --user" this session switches
+  # to the installed copy and finds the apps it builds, without a new window.
+  Remove-Item Alias:szmelc -Force -ErrorAction SilentlyContinue # from an older version of this script
+  $run = {
+    $bin = Join-Path $env:LOCALAPPDATA 'szmelc-core\bin'
+    $installed = Join-Path $bin 'szmelc.exe'
+    if (Test-Path $installed) {
+      & $installed @args
+    } else {
+      $env:SZMELC_SESSION = '1'
+      try { & $exe @args } finally { Remove-Item Env:SZMELC_SESSION -ErrorAction SilentlyContinue }
+    }
+    if ((Test-Path $installed) -and (($env:Path -split ';') -notcontains $bin)) { $env:Path = "$env:Path;$bin" }
+  }.GetNewClosure()
+  Set-Item Function:global:szmelc $run
   Write-Host "$(& $exe --version) is ready in this session. Try: szmelc   Keep it: szmelc install --user"
 }

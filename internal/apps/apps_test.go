@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -129,5 +130,46 @@ func TestPutSelfLeavesOtherPrograms(t *testing.T) {
 	}
 	if err := PutSelf(filepath.Join(h, "fresh", "szmelc"), []byte("new")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAvailableOnWindows(t *testing.T) {
+	goApp := &catalog.App{Build: &catalog.Build{Type: "go"}}
+	for _, c := range []struct {
+		app  *catalog.App
+		goos string
+		want bool
+	}{
+		{goApp, "windows", true},
+		{&catalog.App{Build: &catalog.Build{Type: "go"}, OS: []string{"linux"}}, "windows", false},
+		{&catalog.App{Build: &catalog.Build{Type: "copy"}}, "windows", false},
+		{&catalog.App{}, "windows", false},
+		{&catalog.App{}, "linux", true},
+		{&catalog.App{OS: []string{"linux"}}, "darwin", false},
+	} {
+		if got := availableOn(c.app, c.goos); got != c.want {
+			t.Errorf("%+v on %s: %v", c.app, c.goos, got)
+		}
+	}
+}
+
+func TestUserPathList(t *testing.T) {
+	id := func(s string) string { return s }
+	exp := func(s string) string { return strings.ReplaceAll(s, "%LOCALAPPDATA%", `C:\Users\x\AppData\Local`) }
+	dir := `C:\Users\x\AppData\Local\szmelc-core\bin`
+	if v, add := pathWith(`C:\a;C:\b;`, dir, id); !add || v != `C:\a;C:\b;`+dir {
+		t.Errorf("add: %q", v)
+	}
+	if v, add := pathWith("", dir, id); !add || v != dir {
+		t.Errorf("empty: %q", v)
+	}
+	if _, add := pathWith(`C:\a;%LOCALAPPDATA%\SZMELC-CORE\bin\`, dir, exp); add {
+		t.Error("added a directory that was there under another spelling")
+	}
+	if v, rm := pathWithout(`C:\a;`+dir+`;C:\b`, dir, id); !rm || v != `C:\a;C:\b` {
+		t.Errorf("remove: %q", v)
+	}
+	if v, rm := pathWithout(`C:\a`, dir, id); rm || v != `C:\a` {
+		t.Errorf("remove missing: %q", v)
 	}
 }

@@ -138,6 +138,15 @@ func (a *App) buildStep(st *apps.State, app *catalog.App) step {
 }
 
 func (a *App) pathHint(dir string) {
+	if runtime.GOOS == "windows" { // Windows keeps the user's PATH in the registry, not in a startup file
+		switch changed, err := apps.AddUserPath(dir); {
+		case err != nil:
+			fmt.Fprintf(a.Err, "note: could not add %s to your PATH: %v\n", dir, err)
+		case changed:
+			a.say("%s is now in your PATH: new windows and tabs find its commands", dir)
+		}
+		return
+	}
 	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
 		if d == dir {
 			return
@@ -191,11 +200,21 @@ func (a *App) installSelf(user bool, name string) error {
 		}
 		s = step{argv: p.AsRoot("install", "-Dm755", self, target)}
 	}
-	if err := a.perform("Install Szmelc Core", []step{s}); err != nil || a.DryRun {
+	steps := []step{s}
+	if runtime.GOOS == "windows" && !apps.UserPathHas(dir) {
+		steps = append(steps, step{text: "add " + dir + " to your PATH", run: func() error {
+			_, err := apps.AddUserPath(dir)
+			return err
+		}})
+	}
+	if err := a.perform("Install Szmelc Core", steps); err != nil || a.DryRun {
 		return err
 	}
 	a.ok("%s is ready", target)
 	a.pathHint(dir)
+	if runtime.GOOS == "windows" {
+		a.say("New windows and tabs know the command %s", ui.Accent.Render(name))
+	}
 	a.say("Next: %s", ui.Accent.Render(name+" list"))
 	return nil
 }
@@ -379,6 +398,13 @@ func (a *App) uninstallSelf() error {
 	}
 	if f, on := shellHook(); on {
 		steps = append([]step{{text: "remove the szmelc block from " + tilde(f), run: func() error { return setShellHook(false) }}}, steps...)
+	}
+	// The PATH entry stays while apps built by Core still live in that directory.
+	if bin := apps.BinDir(); len(st.Apps) == 0 && apps.UserPathHas(bin) {
+		steps = append(steps, step{text: "remove " + bin + " from your PATH", run: func() error {
+			_, err := apps.RemoveUserPath(bin)
+			return err
+		}})
 	}
 	if err := a.perform("Uninstall Szmelc Core", steps); err != nil || a.DryRun {
 		return err

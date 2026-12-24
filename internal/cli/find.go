@@ -23,8 +23,14 @@ func (a *App) Statuses() ([]apps.Status, error) {
 	}
 	self := make(chan apps.Status, 1)
 	go func() { self <- a.selfStatus(c) }()
-	list := apps.Scan(a.ctx, c, st)
-	return append([]apps.Status{<-self}, list...), nil
+	all := apps.Scan(a.ctx, c, st)
+	list := []apps.Status{<-self}
+	for _, s := range all {
+		if s.Installed() || apps.Available(s.App) {
+			list = append(list, s)
+		}
+	}
+	return list, nil
 }
 
 func (a *App) selfStatus(*catalog.Catalog) apps.Status {

@@ -232,3 +232,16 @@ func CanBuild(a *catalog.App) string {
 	}
 	return ""
 }
+
+// Available says whether the app can be had on this system at all: lists show
+// only those, plus whatever is already installed.
+func Available(a *catalog.App) bool { return availableOn(a, runtime.GOOS) }
+
+func availableOn(a *catalog.App, goos string) bool {
+	if !a.RunsOn(goos) {
+		return false
+	}
+	// Elsewhere an app without a recipe may still come as a package; Windows
+	// has only what Core can build, which today is Go.
+	return goos != "windows" || a.Build != nil && a.Build.Type == "go"
+}

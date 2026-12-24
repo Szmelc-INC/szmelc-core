@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "apps": [
-    {"name": "ada-agent", "repo": "Szmelc-INC/Assertion-Driven-Architecture", "desc": "Assertion-driven main loop for LLM agents", "module": "github.com/serainox420/assertion-driven-architecture", "os": ["linux", "darwin", "freebsd"], "build": {"type": "go", "out": {"ada": "./cmd/adax", "ada_agent": "./cmd/ada"}}},
+    {"name": "ada-agent", "repo": "Szmelc-INC/Assertion-Driven-Architecture", "desc": "Assertion-driven main loop for LLM agents", "module": "github.com/serainox420/assertion-driven-architecture", "build": {"type": "go", "out": {"ada": "./cmd/adax", "ada_agent": "./cmd/ada"}}},
     {"name": "bash-armor", "repo": "Szmelc-INC/BashArmor", "desc": "Bash obfuscation tool, an improved fork of Blind-Bash", "bins": ["bash-armor"]},
     {"name": "cdvd", "repo": "Szmelc-INC/cdvd", "desc": "The bouncing DVD logo screensaver for terminals, in C", "os": ["linux", "darwin", "freebsd"], "build": {"type": "make", "out": {"cdvd": "dvd"}}},
-    {"name": "cr0", "repo": "Szmelc-INC/CR0N0S", "desc": "A better cron: dynamic job scheduler, manager and tracker", "module": "github.com/sernik77/CR0N0S", "os": ["linux", "darwin", "freebsd"], "build": {"type": "go", "out": {"cr0": "./cmd/cr0"}}},
+    {"name": "cr0", "repo": "Szmelc-INC/CR0N0S", "desc": "A better cron: dynamic job scheduler, manager and tracker", "module": "github.com/sernik77/CR0N0S", "build": {"type": "go", "out": {"cr0": "./cmd/cr0"}}},
     {"name": "gohz", "repo": "Szmelc-INC/GoHz", "desc": "Fast toolkit for audio analysis and splitting", "module": "gohz", "needs": ["ffmpeg"], "build": {"type": "go", "out": {"gohz-analize": "./analize", "gohz-split": "./split"}}},
     {"name": "injectty", "repo": "Szmelc-INC/InjecTTY", "desc": "Inject commands into a TTY (TIOCSTI)", "os": ["linux"], "build": {"type": "cc", "out": {"injectty": "injectty.c"}}},
     {"name": "lfn", "repo": "Szmelc-INC/Linux-From-Something", "desc": "Linux From Nothing: staged build driver for a from-scratch system", "os": ["linux"], "bins": ["lfn"]},
@@ -22,10 +22,10 @@
     {"name": "szajs-4-claude", "repo": "Szmelc-INC/Szajs-4-Claude", "desc": "Claude Code add-ons: teleprompter strip, status bar", "module": "github.com/Szmelc-INC/Szajs-4-Claude", "build": {"type": "go", "out": {"ctp": "./cmd/ctp"}}},
     {"name": "szmelc-languages", "repo": "Szmelc-INC/Szmelc-Languages", "desc": "Vibe-C, Szajs Script, Markdebil and friends: MIME types and editor support", "bins": []},
     {"name": "szmelc-router", "repo": "Szmelc-INC/szmelc-router", "desc": "Router for many LLM providers behind one endpoint", "module": "github.com/Szmelc-INC/szmelc-router", "build": {"type": "go", "out": {"szmelc-router": "./cmd/szmelc-router"}}},
-    {"name": "termo", "repo": "Szmelc-INC/Terminal-Motion-Engine", "desc": "Play GIFs and video in the terminal as ASCII", "module": "github.com/Szmelc-INC/Terminal-Motion-Engine", "os": ["linux", "darwin", "freebsd"], "build": {"type": "go", "out": {"termo": "./cmd/termo"}}},
-    {"name": "tesserae", "repo": "Szmelc-INC/Tesserae", "desc": "Free-canvas TUI dashboard with log, exec and HTTP sources", "module": "github.com/sernik77/tesserae", "os": ["linux", "darwin", "freebsd"], "build": {"type": "go", "out": {"tesserae": "."}}},
+    {"name": "termo", "repo": "Szmelc-INC/Terminal-Motion-Engine", "desc": "Play GIFs and video in the terminal as ASCII", "module": "github.com/Szmelc-INC/Terminal-Motion-Engine", "build": {"type": "go", "out": {"termo": "./cmd/termo"}}},
+    {"name": "tesserae", "repo": "Szmelc-INC/Tesserae", "desc": "Free-canvas TUI dashboard with log, exec and HTTP sources", "module": "github.com/sernik77/tesserae", "build": {"type": "go", "out": {"tesserae": "."}}},
     {"name": "ultui", "repo": "Szmelc-INC/Ultimate-Tui", "desc": "Config-driven TUI framework: one file describes a whole interface", "module": "github.com/silverx/ultimate-tui", "build": {"type": "go", "out": {"ultui": "."}}},
     {"name": "wikiscripts", "repo": "Szmelc-INC/WikiScripts", "desc": "Command-line tools for Wikipedia", "needs": ["bash", "curl"], "build": {"type": "copy", "out": {"wiki-random": "random.sh", "wiki-random-article": "random-article.sh", "wiki-pdf": "download-article-in-pdf.sh", "wiki-file-details": "file-details.sh"}}},
-    {"name": "wrapi", "repo": "Szmelc-INC/WrAPI", "desc": "Wrapper API for web AI chats", "module": "wrapi", "os": ["linux", "darwin", "freebsd"], "build": {"type": "go", "out": {"wrapi": "./cmd/wrapi"}}}
+    {"name": "wrapi", "repo": "Szmelc-INC/WrAPI", "desc": "Wrapper API for web AI chats", "module": "wrapi", "build": {"type": "go", "out": {"wrapi": "./cmd/wrapi"}}}
   ]
 }

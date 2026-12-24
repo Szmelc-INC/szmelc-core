@@ -2,7 +2,14 @@
 #   irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex
 # Downloads one program to %TEMP%, checks it and adds the alias "szmelc" to this session.
 & {
+  # Settings from the user's profile must not change what this does: -WhatIf
+  # or -Confirm defaults would skip or stop every step. They are reset only
+  # in this block, the session keeps its own.
+  $PSDefaultParameterValues = @{}
+  $WhatIfPreference = $false
+  $ConfirmPreference = 'None'
   $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue' # the progress bar slows downloads a lot in PowerShell 5.1
   $url = 'https://github.com/Szmelc-INC/szmelc-core/releases/latest/download'
   $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
   $file = "szmelc_windows_$arch.exe"
@@ -16,6 +23,9 @@
     Remove-Item "$exe.new"
     throw 'szmelc: wrong checksum, the download was deleted'
   }
+  # A running .exe (szmelc open in another window) can be renamed, not replaced.
+  Get-ChildItem $dir -Filter 'szmelc.exe.*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
+  if (Test-Path $exe) { Move-Item -Force $exe "$exe.$PID.old" }
   Move-Item -Force "$exe.new" $exe
   $env:SZMELC_SESSION = '1'
   Set-Alias szmelc $exe -Scope Global

@@ -12,7 +12,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// Palette can be changed in the config file.
+// Palette can be changed in the config file; every colour left empty comes
+// from the theme.
 type Palette struct {
 	Accent string `json:"accent,omitempty"` // fills
 	Text   string `json:"text,omitempty"`   // accent-coloured text on dark
@@ -20,23 +21,33 @@ type Palette struct {
 	Silver string `json:"silver,omitempty"`
 	Mark   string `json:"mark,omitempty"` // rare highlight
 	Muted  string `json:"muted,omitempty"`
+	Line   string `json:"line,omitempty"`  // borders and empty bar cells
+	Panel  string `json:"panel,omitempty"` // background of bars and panels
 }
 
 // Default is the Szmelc palette.
-var Default = Palette{Accent: "#105c5c", Text: "#1f8a8a", Danger: "#b83a3a", Silver: "#c0c0c0", Mark: "#7fffd4", Muted: "#7a7a7a"}
+var Default = Themes[0].Palette
+
+// Current is the palette in use after Setup.
+var Current = Default
 
 // Styles used everywhere.
-var Title, Accent, Danger, Silver, Mark, Muted, Bold, Selected lipgloss.Style
+var Title, Accent, Danger, Silver, Mark, Muted, Bold, Selected, Line, Panel, Key, TabOn, TabOff lipgloss.Style
 
 func init() { build(Default) }
 
 func build(p Palette) {
+	Current = p
 	fg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
 	Title = fg("#ffffff").Bold(true).Background(lipgloss.Color(p.Accent)).Padding(0, 1)
 	Selected = fg("#ffffff").Background(lipgloss.Color(p.Accent))
-	Accent, Danger, Silver, Muted = fg(p.Text), fg(p.Danger), fg(p.Silver), fg(p.Muted)
+	Accent, Danger, Silver, Muted, Line = fg(p.Text), fg(p.Danger), fg(p.Silver), fg(p.Muted), fg(p.Line)
 	Mark = fg("#000000").Background(lipgloss.Color(p.Mark))
 	Bold = lipgloss.NewStyle().Bold(true)
+	Panel = lipgloss.NewStyle().Background(lipgloss.Color(p.Panel))
+	Key = fg(p.Silver).Bold(true).Background(lipgloss.Color(p.Line)).Padding(0, 1)
+	TabOn = fg("#ffffff").Bold(true).Background(lipgloss.Color(p.Accent)).Padding(0, 1)
+	TabOff = fg(p.Silver).Background(lipgloss.Color(p.Panel)).Padding(0, 1)
 }
 
 func or(a, b string) string {
@@ -46,8 +57,19 @@ func or(a, b string) string {
 	return b
 }
 
-// Setup applies the colour mode (auto, always, never) and palette overrides.
-func Setup(mode string, p Palette, out io.Writer) {
+// Merge fills the empty colours of p from base.
+func Merge(p, base Palette) Palette {
+	return Palette{or(p.Accent, base.Accent), or(p.Text, base.Text), or(p.Danger, base.Danger), or(p.Silver, base.Silver),
+		or(p.Mark, base.Mark), or(p.Muted, base.Muted), or(p.Line, base.Line), or(p.Panel, base.Panel)}
+}
+
+// Apply switches the styles to a theme with overrides, without touching the
+// colour mode. The TUI uses it to change themes live.
+func Apply(theme string, p Palette) { build(Merge(p, ThemeNamed(theme).Palette)) }
+
+// Setup applies the colour mode (auto, always, never), the theme and the
+// palette overrides.
+func Setup(mode, theme string, p Palette, out io.Writer) {
 	on := mode == "always"
 	if mode != "always" && mode != "never" {
 		f, ok := out.(*os.File)
@@ -59,8 +81,7 @@ func Setup(mode string, p Palette, out io.Writer) {
 	case mode == "always":
 		lipgloss.SetColorProfile(termenv.TrueColor)
 	}
-	d := Default
-	build(Palette{or(p.Accent, d.Accent), or(p.Text, d.Text), or(p.Danger, d.Danger), or(p.Silver, d.Silver), or(p.Mark, d.Mark), or(p.Muted, d.Muted)})
+	Apply(theme, p)
 }
 
 // IsTerminal reports whether w is an interactive terminal.

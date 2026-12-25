@@ -22,7 +22,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.1.3-dev"
+var Version = "0.3.0-dev"
 
 // App carries what commands share.
 type App struct {
@@ -57,7 +57,8 @@ func NewRoot(a *App) *cobra.Command {
 			if a.NoColor {
 				mode = "never"
 			}
-			ui.Setup(mode, cfg.Palette, a.Out)
+			ui.Setup(mode, cfg.Theme, cfg.Palette, a.Out)
+			ui.UseGlyphs(cfg.Glyphs)
 			if cfg.Elevate != "" && os.Getenv("SZMELC_ELEVATE") == "" {
 				os.Setenv("SZMELC_ELEVATE", cfg.Elevate)
 			}
@@ -86,6 +87,7 @@ func NewRoot(a *App) *cobra.Command {
 	}{
 		{"find", "Find", []*cobra.Command{a.listCmd(), a.scanCmd(), a.infoCmd(), a.detectCmd()}},
 		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.repoCmd()}},
+		{"system", "System", []*cobra.Command{a.fetchCmd(), a.toolsCmd(), a.daemonsCmd(), a.psCmd()}},
 		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.tuiCmd(), a.versionCmd()}},
 	}
 	for _, g := range groups {
@@ -115,6 +117,9 @@ func Main(ctx context.Context, tui func(*App) error) int {
 	}
 	return 1
 }
+
+// Platform is what is known about this system, detected once.
+func (a *App) Platform() *platform.Info { return a.platform() }
 
 func (a *App) platform() *platform.Info {
 	if a.info == nil {

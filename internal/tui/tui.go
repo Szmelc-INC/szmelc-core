@@ -1,6 +1,8 @@
-// Package tui is the interactive view: one list of Szmelc software and a few
-// keys. Every action runs the matching szmelc command in the same terminal, so
-// the TUI can do nothing the CLI does not show and confirm.
+// Package tui is the interactive view: sections of tabs (Szmelc software,
+// daemons, processes, the system dashboard, tools) inside one shell with a
+// clickable tab bar, F1 help, F2 settings and a ':' command palette. Every
+// action runs the matching szmelc command in the same terminal, so the TUI
+// can do nothing the CLI does not show and confirm.
 package tui
 
 import (
@@ -8,67 +10,376 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
-	"github.com/Szmelc-INC/szmelc-core/internal/apps"
 	"github.com/Szmelc-INC/szmelc-core/internal/cli"
 	"github.com/Szmelc-INC/szmelc-core/internal/ui"
 )
 
-type loaded struct {
-	list []apps.Status
-	err  error
+// chrome is the number of lines the shell uses around the content: the
+// header with the sections, the tab bar, a rule, the status line and hints.
+const chrome = 5
+
+// contentTop is the first line of the content area.
+const contentTop = 3
+
+// overlayView is a window drawn over the tabs: help, settings, palette.
+type overlayView interface {
+	// update handles a message; done closes the overlay.
+	update(m *model, msg tea.Msg) (done bool, cmd tea.Cmd)
+	// view draws the window for a screen of w x h and registers its
+	// clickable areas relative to its own top left corner.
+	view(m *model, w, h int, z *zones) string
 }
 
-type finished struct{ err error }
-
 type model struct {
-	load      func() ([]apps.Status, error)
-	all       []apps.Status
-	cur, top  int
-	w, h      int
-	filter    string
-	typing    bool
-	installed bool // only installed ones
-	help      bool
-	busy      bool
-	msg       string
+	env      *Env
+	sections []Section
+	sec      int
+	tab      []int // selected tab per section
+	w, h     int
+	over     overlayView
+	flash    string
+	danger   bool
+	mouse    bool
+	z        *zones // clickable areas of the last frame
+	host     string
 }
 
 // Run opens the TUI.
 func Run(a *cli.App) error {
-	m := model{load: a.Statuses, busy: true, w: 80, h: 24}
-	_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
+	m := newModel(&Env{App: a})
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	if m.mouse {
+		opts = append(opts, tea.WithMouseCellMotion())
+	}
+	_, err := tea.NewProgram(m, opts...).Run()
 	return err
 }
 
-func (m model) reload() tea.Cmd {
-	return func() tea.Msg { l, err := m.load(); return loaded{l, err} }
+func newModel(env *Env) model {
+	host, _ := os.Hostname()
+	user := os.Getenv("USER")
+	if user == "" {
+		user = os.Getenv("USERNAME")
+	}
+	if user != "" {
+		host = user + "@" + host
+	}
+	m := model{env: env, w: 80, h: 24, z: &zones{}, host: host, mouse: env.App.Option("mouse") != "off"}
+	m.sections = []Section{
+		{ID: "szmelc", Title: "Szmelc", Tabs: []Tab{newAppsTab(env), newDaemonsTab(env), newProcsTab(env)}},
+		{ID: "system", Title: "System", Tabs: append(newSystemTabs(env), newToolsTab(env))},
+	}
+	m.tab = make([]int, len(m.sections))
+	return m
 }
 
-func (m model) Init() tea.Cmd { return m.reload() }
+func (m model) cur() Tab { return m.sections[m.sec].Tabs[m.tab[m.sec]] }
 
-func (m model) view() []apps.Status {
-	var out []apps.Status
-	f := strings.ToLower(m.filter)
-	for _, s := range m.all {
-		if (!m.installed || s.Installed()) && strings.Contains(strings.ToLower(s.Name+" "+s.App.Desc), f) {
-			out = append(out, s)
+func (m model) all() []Tab {
+	var t []Tab
+	for _, s := range m.sections {
+		t = append(t, s.Tabs...)
+	}
+	return t
+}
+
+func (m model) contentH() int { return max(1, m.h-chrome) }
+
+func (m model) Init() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, t := range m.all() {
+		cmds = append(cmds, t.Init())
+	}
+	return tea.Batch(append(cmds, m.cur().SetActive(true))...)
+}
+
+// switchTo makes section s, tab t the visible one.
+func (m *model) switchTo(s, t int) tea.Cmd {
+	s = (s%len(m.sections) + len(m.sections)) % len(m.sections)
+	n := len(m.sections[s].Tabs)
+	t = (t%n + n) % n
+	if s == m.sec && t == m.tab[m.sec] {
+		return nil
+	}
+	off := m.cur().SetActive(false)
+	m.sec, m.tab[s] = s, t
+	return tea.Batch(off, m.cur().SetActive(true))
+}
+
+// step moves through all tabs in order, crossing sections.
+func (m *model) step(d int) tea.Cmd {
+	s, t := m.sec, m.tab[m.sec]+d
+	if t >= len(m.sections[s].Tabs) {
+		s, t = (s+1)%len(m.sections), 0
+	} else if t < 0 {
+		s = (s - 1 + len(m.sections)) % len(m.sections)
+		t = len(m.sections[s].Tabs) - 1
+	}
+	return m.switchTo(s, t)
+}
+
+// goTab switches to the section or tab with that id.
+func (m *model) goTab(id string) tea.Cmd {
+	for s, sec := range m.sections {
+		if sec.ID == id {
+			return m.switchTo(s, m.tab[s])
+		}
+		for t, tab := range sec.Tabs {
+			if tab.ID() == id {
+				return m.switchTo(s, t)
+			}
+		}
+	}
+	return nil
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	case flashMsg:
+		m.flash, m.danger = msg.text, msg.danger
+		return m, nil
+	case FinishedMsg:
+		m.flash, m.danger = "", false
+		if msg.Err != nil {
+			m.flash, m.danger = "the last command did not succeed", true
+		}
+	case tea.KeyMsg:
+		return m.key(msg)
+	case tea.MouseMsg:
+		return m.click(msg)
+	}
+	return m, m.broadcast(msg)
+}
+
+func (m model) broadcast(msg tea.Msg) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, t := range m.all() {
+		cmds = append(cmds, t.Update(msg))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	s := k.String()
+	if s == "ctrl+c" {
+		return m, tea.Quit
+	}
+	if m.over != nil {
+		done, cmd := m.over.update(&m, k)
+		if done {
+			m.over = nil
+		}
+		return m, cmd
+	}
+	t := m.cur()
+	if t.Capturing() {
+		return m, t.Update(k)
+	}
+	m.flash = ""
+	switch s {
+	case "q":
+		return m, tea.Quit
+	case "f1", "?":
+		m.over = newHelp(&m)
+		return m, nil
+	case "f2", ",":
+		m.over = newSettings()
+		return m, nil
+	case ":", "ctrl+p", "ctrl+k":
+		m.over = newPalette(&m)
+		return m, nil
+	case "tab":
+		return m, m.step(1)
+	case "shift+tab":
+		return m, m.step(-1)
+	case "]", "ctrl+right", "f3":
+		n := (m.sec + 1) % len(m.sections)
+		return m, m.switchTo(n, m.tab[n])
+	case "[", "ctrl+left":
+		p := (m.sec - 1 + len(m.sections)) % len(m.sections)
+		return m, m.switchTo(p, m.tab[p])
+	case "f5":
+		return m, t.Update(keyMsg("r"))
+	}
+	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(m.sections[m.sec].Tabs) {
+		return m, m.switchTo(m.sec, n-1)
+	}
+	return m, t.Update(k)
+}
+
+func (m model) click(ev tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.over != nil {
+		done, cmd := m.over.update(&m, ev)
+		if done {
+			m.over = nil
+		}
+		return m, cmd
+	}
+	if ev.Button == tea.MouseButtonLeft && ev.Action == tea.MouseActionPress {
+		if id := m.z.at(ev.X, ev.Y); id != "" {
+			return m.zone(id)
+		}
+	}
+	if ev.Y >= contentTop && ev.Y < contentTop+m.contentH() {
+		ev.Y -= contentTop
+		return m, m.cur().Update(ev)
+	}
+	return m, nil
+}
+
+// zone runs what a click on a registered area means.
+func (m model) zone(id string) (tea.Model, tea.Cmd) {
+	kind, arg, _ := strings.Cut(id, ":")
+	switch kind {
+	case "sec":
+		n, _ := strconv.Atoi(arg)
+		return m, m.switchTo(n, m.tab[n])
+	case "tab":
+		n, _ := strconv.Atoi(arg)
+		return m, m.switchTo(m.sec, n)
+	case "key":
+		return m.key(keyMsg(arg))
+	case "hint":
+		return m, m.cur().Update(keyMsg(arg))
+	}
+	return m, nil
+}
+
+var globalKeys = [][2]string{{"f1", "F1 help"}, {"f2", "F2 settings"}, {":", ": commands"}}
+
+func (m model) View() string {
+	m.z.list = m.z.list[:0]
+	w := m.w
+	var b strings.Builder
+
+	// Line 0: logo, sections, global keys.
+	logo := " " + ui.Gradient("▓▒░ SZMELC CORE", ui.Current.Mark, ui.Current.Accent) + " " + ui.Muted.Render(cli.Version) + " "
+	if ui.G.Name == "ascii" {
+		logo = " " + ui.Bold.Inherit(ui.Accent).Render("SZMELC CORE") + " " + ui.Muted.Render(cli.Version) + " "
+	}
+	x, line := lipgloss.Width(logo), logo
+	for i, s := range m.sections {
+		st := ui.TabOff
+		if i == m.sec {
+			st = ui.TabOn
+		}
+		seg := st.Render(ui.Icon(s.ID) + strings.ToUpper(s.Title))
+		x = m.z.add(x, 0, seg, "sec:"+strconv.Itoa(i)) + 1
+		line += seg + " "
+	}
+	right := ""
+	for _, k := range globalKeys {
+		right += ui.Key.Render(k[1]) + " "
+	}
+	if gap := w - lipgloss.Width(line) - lipgloss.Width(right); gap >= 1 {
+		rx := lipgloss.Width(line) + gap
+		for _, k := range globalKeys {
+			rx = m.z.add(rx, 0, ui.Key.Render(k[1]), "key:"+k[0]) + 1
+		}
+		line += strings.Repeat(" ", gap) + right
+	}
+	b.WriteString(line + "\n")
+
+	// Line 1: the numbered tabs of the section, user@host on the right.
+	x, line = 1, " "
+	for i, t := range m.sections[m.sec].Tabs {
+		name := ui.Silver.Render(ui.Icon(t.ID()) + t.Title())
+		if i == m.tab[m.sec] {
+			name = ui.Bold.Inherit(ui.Accent).Render(ui.Icon(t.ID()) + t.Title())
+		}
+		seg := " " + ui.Muted.Render(strconv.Itoa(i+1)) + " " + name + " "
+		x = m.z.add(x, 1, seg, "tab:"+strconv.Itoa(i)) + 1
+		line += seg + ui.Line.Render(ui.G.Sep)
+	}
+	host := ui.Muted.Render(m.host) + " "
+	if gap := w - lipgloss.Width(line) - lipgloss.Width(host); gap >= 1 {
+		line += strings.Repeat(" ", gap) + host
+	}
+	b.WriteString(line + "\n")
+
+	// Line 2: a rule, brighter under the selected tab.
+	b.WriteString(m.rule(w) + "\n")
+
+	// Content.
+	ch := m.contentH()
+	bl := strings.Split(m.cur().View(w, ch), "\n")
+	for i := range ch {
+		if i < len(bl) {
+			b.WriteString(bl[i])
+		}
+		b.WriteString("\n")
+	}
+
+	// Status line and hints.
+	status, st := m.cur().Status(), ui.Silver
+	if m.flash != "" {
+		status, st = m.flash, ui.Accent
+		if m.danger {
+			st = ui.Danger
+		}
+	}
+	b.WriteString(ui.Panel.Render(pad(" "+st.Render(ansi.Strip(status)), w)) + "\n")
+	x, line = 1, " "
+	for _, h := range m.cur().Keys() {
+		seg := ui.Key.Render(keyName(h.Key)) + ui.Muted.Render(" "+h.Label)
+		if lipgloss.Width(line)+lipgloss.Width(seg)+2 > w {
+			break
+		}
+		x = m.z.add(x, m.h-1, seg, "hint:"+h.Key) + 2
+		line += seg + "  "
+	}
+	b.WriteString(line)
+
+	out := clip(b.String(), w, m.h)
+	if m.over != nil {
+		oz := &zones{}
+		fg := clip(m.over.view(&m, w, m.h, oz), w, m.h)
+		var ox, oy int
+		out, ox, oy = overlay(out, fg, w, m.h)
+		m.z.list = m.z.list[:0] // the tabs below are not clickable now
+		for _, c := range oz.list {
+			m.z.list = append(m.z.list, zone{c.x0 + ox, c.x1 + ox, c.y + oy, c.id})
 		}
 	}
 	return out
 }
 
-// do hands the terminal to a szmelc command and waits for Enter afterwards.
-func do(args ...string) tea.Cmd {
-	self, err := os.Executable()
-	if err != nil {
-		return func() tea.Msg { return finished{err} }
+// rule is the line under the tab bar, brighter under the selected tab.
+func (m model) rule(w int) string {
+	start, end, x := 1, 1, 1
+	for i, t := range m.sections[m.sec].Tabs {
+		seg := lipgloss.Width(" "+strconv.Itoa(i+1)+" "+ui.Icon(t.ID())+t.Title()+" ") + 1
+		if i == m.tab[m.sec] {
+			start, end = x, x+seg-1
+		}
+		x += seg
 	}
-	return tea.Exec(&action{exec.Command(self, args...)}, func(err error) tea.Msg { return finished{err} })
+	thin, thick := "─", "━"
+	if ui.G.Name == "ascii" {
+		thin, thick = "-", "="
+	}
+	return ui.Line.Render(strings.Repeat(thin, start)) + ui.Accent.Render(strings.Repeat(thick, max(0, end-start))) +
+		ui.Line.Render(strings.Repeat(thin, max(0, w-end)))
+}
+
+// keyName is how a key is written on a keycap.
+func keyName(k string) string {
+	switch k {
+	case " ":
+		return "space"
+	case "enter":
+		return "enter"
+	}
+	return k
 }
 
 type action struct{ *exec.Cmd }
@@ -88,229 +399,15 @@ func (a *action) Run() error {
 	}
 }
 
-func (m model) rows() int { return max(1, m.h-6) }
-
-func (m *model) move(d int) {
-	n := len(m.view())
-	m.cur = max(0, min(n-1, m.cur+d))
-	if m.cur < m.top {
-		m.top = m.cur
-	}
-	if m.cur >= m.top+m.rows() {
-		m.top = m.cur - m.rows() + 1
-	}
-	m.top = max(0, min(m.top, n-m.rows()))
-}
-
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-		m.move(0)
-	case loaded:
-		m.busy = false
-		if msg.err != nil {
-			m.msg = msg.err.Error()
-		} else {
-			m.all = msg.list
-		}
-		m.move(0)
-	case finished:
-		m.busy, m.msg = true, ""
-		if msg.err != nil {
-			m.msg = "the last command did not succeed"
-		}
-		return m, m.reload()
-	case tea.KeyMsg:
-		return m.key(msg)
-	}
-	return m, nil
-}
-
-func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if k.String() == "ctrl+c" {
-		return m, tea.Quit
-	}
-	if m.typing {
-		switch k.Type {
-		case tea.KeyEnter:
-			m.typing = false
-		case tea.KeyEsc:
-			m.typing, m.filter = false, ""
-		case tea.KeyBackspace:
-			if r := []rune(m.filter); len(r) > 0 {
-				m.filter = string(r[:len(r)-1])
-			}
-		case tea.KeyRunes, tea.KeySpace:
-			m.filter += string(k.Runes)
-		}
-		m.cur, m.top = 0, 0
-		return m, nil
-	}
-	if m.help {
-		m.help = false
-		return m, nil
-	}
-	var s apps.Status
-	if v := m.view(); m.cur < len(v) {
-		s = v[m.cur]
-	}
-	m.msg = ""
-	switch k.String() {
-	case "q":
-		return m, tea.Quit
-	case "esc":
-		if m.filter == "" && !m.installed {
-			return m, tea.Quit
-		}
-		m.filter, m.installed = "", false
-		m.move(0)
-	case "up", "k":
-		m.move(-1)
-	case "down", "j":
-		m.move(1)
-	case "pgup":
-		m.move(-m.rows())
-	case "pgdown":
-		m.move(m.rows())
-	case "home", "g":
-		m.move(-len(m.all))
-	case "end", "G":
-		m.move(len(m.all))
-	case "/":
-		m.typing = true
-	case "tab":
-		m.installed, m.cur, m.top = !m.installed, 0, 0
-	case "?":
-		m.help = true
-	case "r":
-		m.busy = true
-		return m, m.reload()
-	case "s":
-		return m, do("detect")
-	case "U":
-		return m, do("update")
-	case "enter", "i", "u", "x", " ":
-		return m.act(k.String(), s)
-	}
-	return m, nil
-}
-
-func (m model) act(key string, s apps.Status) (tea.Model, tea.Cmd) {
-	self := s.Name == "szmelc"
-	switch {
-	case s.Name == "" || m.busy:
-	case key == "enter" && !self:
-		return m, do("info", s.Name)
-	case key == "i" && self && s.Via == "session":
-		return m, do("install", "--user")
-	case key == "i" && !s.Installed():
-		return m, do("install", s.Name)
-	case key == "i":
-		m.msg = s.Name + " is already installed"
-	case key == "u" && s.Update:
-		return m, do("update", s.Name)
-	case key == "u":
-		m.msg = s.Name + " has no update"
-	case key == "x" && s.Installed() && s.Via != "session":
-		return m, do("uninstall", s.Name)
-	case key == " " && s.Installed() && !self:
-		return m, do("toggle", s.Name)
-	case key != "enter":
-		m.msg = s.Name + " is not installed"
-	}
-	return m, nil
-}
-
-const helpText = `
-  up/down, j/k   move                 i       install
-  /              filter               u       update this app
-  tab            installed only       U       update everything
-  enter          details              space   switch on or off
-  s              this system          x       uninstall
-  r              refresh              q, esc  quit
-
-  Every action shows its commands and asks before changing anything.
-
-  Press any key to return`
-
-func (m model) View() string {
-	var b strings.Builder
-	title := ui.Title.Render("Szmelc Core") + " " + ui.Muted.Render(cli.Version)
-	switch {
-	case m.busy:
-		title += ui.Muted.Render("  checking versions ...")
-	case m.installed:
-		title += ui.Silver.Render("  installed only")
-	}
-	b.WriteString(title + "\n\n")
-	if m.help {
-		b.WriteString(strings.TrimPrefix(helpText, "\n"))
-		return clip(b.String(), m.w, m.h)
-	}
-	v := m.view()
-	nameW := 0
-	for _, s := range m.all {
-		nameW = max(nameW, lipgloss.Width(s.Name))
-	}
-	for i := m.top; i < min(len(v), m.top+m.rows()); i++ {
-		s := v[i]
-		mark := "·"
-		switch {
-		case s.Update:
-			mark = "↑"
-		case s.Off:
-			mark = "○"
-		case s.Installed():
-			mark = "✓"
-		}
-		name := s.Name + strings.Repeat(" ", nameW-lipgloss.Width(s.Name))
-		desc := ui.Cut(s.App.Desc, m.w-nameW-8)
-		if i == m.cur {
-			line := fmt.Sprintf(" %s %s  %s", mark, name, desc)
-			b.WriteString(ui.Selected.Render(line+strings.Repeat(" ", max(0, m.w-lipgloss.Width(line)))) + "\n")
-			continue
-		}
-		if s.Installed() {
-			mark, name = ui.Accent.Render(mark), ui.Accent.Render(name)
-		} else {
-			mark = ui.Muted.Render(mark)
-		}
-		fmt.Fprintf(&b, " %s %s  %s\n", mark, name, desc)
-	}
-	if len(v) == 0 && !m.busy {
-		b.WriteString(ui.Muted.Render("  nothing matches") + "\n")
-	}
-	for n := max(1, len(v)); n < m.rows(); n++ {
-		b.WriteString("\n")
-	}
-	b.WriteString("\n")
-	switch {
-	case m.typing || m.filter != "" && m.msg == "":
-		cursor := ""
-		if m.typing {
-			cursor = "█"
-		}
-		b.WriteString(" /" + m.filter + cursor)
-	case m.msg != "":
-		b.WriteString(" " + ui.Danger.Render(m.msg))
-	case m.cur < len(v) && v[m.cur].Installed():
-		b.WriteString(" " + cli.Versions(v[m.cur]) + "  " + cli.Note(v[m.cur]))
-	case m.cur < len(v):
-		b.WriteString(ui.Muted.Render(" not installed"))
-	}
-	b.WriteString("\n" + ui.Muted.Render(" i install  u update  x uninstall  space on/off  / filter  tab installed  ? help  q quit"))
-	return clip(b.String(), m.w, m.h)
-}
-
 // clip keeps every line inside the window, so a narrow terminal cuts instead of
 // wrapping and scrolling.
 func clip(s string, w, h int) string {
 	ls := strings.Split(s, "\n")
 	ls = ls[:min(len(ls), max(1, h))]
-	st := lipgloss.NewStyle().MaxWidth(max(1, w))
 	for i := range ls {
-		ls[i] = st.Render(ls[i])
+		if lipgloss.Width(ls[i]) > w {
+			ls[i] = ansi.Truncate(ls[i], max(1, w), "")
+		}
 	}
 	return strings.Join(ls, "\n")
 }

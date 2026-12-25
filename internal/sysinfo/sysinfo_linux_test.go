@@ -39,7 +39,8 @@ func TestHardwareFixture(t *testing.T) {
 	if b := batteries(); !reflect.DeepEqual(b, []Battery{{Name: "BAT0", Model: "5B10W13975", Capacity: 76, Status: "Charging", Health: 79}}) {
 		t.Errorf("batteries %+v", b)
 	}
-	want2 := []Sensor{{Chip: "coretemp", Label: "Package id 0", Celsius: 52}, {Chip: "coretemp", Celsius: 48.5}}
+	want2 := []Sensor{{Chip: "coretemp", Label: "Package id 0", Celsius: 52}, {Chip: "coretemp", Celsius: 48.5},
+		{Chip: "nvme", Label: "Composite", Celsius: 35}, {Chip: "nvme#2", Celsius: 37}}
 	if s := sensors(); !reflect.DeepEqual(s, want2) {
 		t.Errorf("sensors %+v", s)
 	}

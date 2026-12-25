@@ -33,11 +33,28 @@ const (
 // Timeout bounds every program Probe runs.
 var Timeout = 2 * time.Second
 
-// run returns the output of a program, or "" when it fails or is missing.
-var run = func(ctx context.Context, name string, args ...string) string {
+// run returns what a program prints on stdout and stderr (java -version
+// writes to stderr), or "" when it fails or is missing.
+func run(ctx context.Context, name string, args ...string) string {
+	return exe(ctx, true, name, args...)
+}
+
+// stdout is run without stderr, for output that is counted.
+func stdout(ctx context.Context, name string, args ...string) string {
+	return exe(ctx, false, name, args...)
+}
+
+func exe(ctx context.Context, both bool, name string, args ...string) string {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, name, args...)
+	var b []byte
+	var err error
+	if both {
+		b, err = cmd.CombinedOutput()
+	} else {
+		b, err = cmd.Output()
+	}
 	if err != nil {
 		return ""
 	}
@@ -127,7 +144,7 @@ func Probe(ctx context.Context, i *Info, what Part) Probes {
 				continue
 			}
 			do(func() {
-				n := countLines(run(ctx, m.cmd, m.args...), m.skip)
+				n := countLines(stdout(ctx, m.cmd, m.args...), m.skip)
 				if n == 0 {
 					return
 				}

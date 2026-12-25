@@ -88,7 +88,7 @@ func (t *dashTab) head(w, drop int) []string {
 	}
 	key := ui.Bold.Inherit(ui.Accent)
 	user := key.Render(i.Host.User) + ui.Muted.Render("@") + key.Render(i.Host.Hostname)
-	info := []string{user, ui.Line.Render(strings.Repeat("─", min(iw, lipgloss.Width(user))))}
+	info := []string{user, ui.Line.Render(strings.Repeat(rule(), min(iw, lipgloss.Width(user))))}
 	gone := map[string]bool{}
 	for _, k := range dropOrder[:min(drop, len(dropOrder))] {
 		gone[k] = true
@@ -127,6 +127,21 @@ func (t *dashTab) head(w, drop int) []string {
 	return out
 }
 
+// rule is the line drawing character of the glyph set.
+func rule() string {
+	if ui.G.Name == "ascii" {
+		return "-"
+	}
+	return "─"
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 func prefixAll(p string, ls []string) []string {
 	for i := range ls {
 		ls[i] = p + ls[i]
@@ -148,7 +163,13 @@ func (t *dashTab) gauges() []gauge {
 		load = fmt.Sprintf("  load %.2f", i.Host.Load[0])
 	}
 	m := i.Hardware.Memory
-	g := []gauge{{"CPU", fmt.Sprintf("%d%%%s", pct(cpu), load), cpu}, {"Memory", short(m.Used, m.Total), ratio(m.Used, m.Total)}}
+	var g []gauge
+	if t.st.cpu >= 0 || load != "" {
+		g = append(g, gauge{"CPU", fmt.Sprintf("%d%%%s", pct(cpu), load), cpu})
+	}
+	if m.Total > 0 {
+		g = append(g, gauge{"Memory", short(m.Used, m.Total), ratio(m.Used, m.Total)})
+	}
 	if m.SwapTotal > 0 {
 		g = append(g, gauge{"Swap", short(m.SwapUsed, m.SwapTotal), ratio(m.SwapUsed, m.SwapTotal)})
 	}
@@ -287,6 +308,9 @@ func (t *dashTab) render(w, h int) string {
 	join := func(parts ...string) string { return strings.Join(nonEmpty(parts...), "\n") }
 	head := t.head(w, 0)
 	top := strings.Join(head, "\n")
+	if len(gs) == 0 {
+		return join(top, " ", "  "+ui.Muted.Render("Usage meters are "+or(t.st.info.Missing, "not available here")+"."))
+	}
 	// Wide: the extra boxes stand next to the summary.
 	side := w >= 150
 	if side {

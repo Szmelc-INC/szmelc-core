@@ -41,7 +41,18 @@ func fixtureInfo() *sysinfo.Info {
 	}
 }
 
+// sparseInfo is what a system without /proc and /sys gives.
+func sparseInfo() *sysinfo.Info {
+	return &sysinfo.Info{Host: sysinfo.Host{OS: "darwin", Arch: "arm64", Hostname: "mac"}, Missing: "not available on darwin",
+		Hardware: sysinfo.Hardware{CPU: sysinfo.CPU{Threads: 8}, Network: []sysinfo.Iface{{Name: "en0", Up: true, IPv4: []string{"192.0.2.5"}}}}}
+}
+
 func sysModel(t *testing.T, w, h int, tab string) model {
+	t.Helper()
+	return sysModelWith(t, w, h, tab, fixtureInfo())
+}
+
+func sysModelWith(t *testing.T, w, h int, tab string, info *sysinfo.Info) model {
 	t.Helper()
 	m := testModel(t, w, h)
 	m.goTab(tab)
@@ -51,7 +62,7 @@ func sysModel(t *testing.T, w, h int, tab string) model {
 			gen = d.st.gen
 		}
 	}
-	mm, _ := m.Update(sysFastMsg{gen, fixtureInfo()})
+	mm, _ := m.Update(sysFastMsg{gen, info})
 	m = mm.(model)
 	mm, _ = m.Update(sysProbeMsg{gen, sysinfo.Probes{}})
 	return mm.(model)
@@ -88,6 +99,26 @@ func TestSystemTabsFit(t *testing.T) {
 	}
 	if out := os.Getenv("SZMELC_SYS_SNAPSHOT"); out != "" {
 		os.WriteFile(out, []byte(snap.String()), 0o644)
+	}
+}
+
+func TestSystemTabsSparse(t *testing.T) {
+	for _, size := range [][2]int{{40, 10}, {80, 24}, {160, 45}} {
+		for _, id := range []string{"dashboard", "hardware", "firmware", "software"} {
+			frame := sysModelWith(t, size[0], size[1], id, sparseInfo()).View()
+			ls := strings.Split(frame, "\n")
+			if len(ls) > size[1] {
+				t.Errorf("%s %v: %d lines", id, size, len(ls))
+			}
+			for i, l := range ls {
+				if lipgloss.Width(l) > size[0] {
+					t.Errorf("%s %v: line %d is %d wide", id, size, i, lipgloss.Width(l))
+				}
+			}
+			if size[0] == 160 && !strings.Contains(ansi.Strip(frame), "not available on darwin") {
+				t.Errorf("%s: no 'not available' note", id)
+			}
+		}
 	}
 }
 

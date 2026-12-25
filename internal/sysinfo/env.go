@@ -68,7 +68,7 @@ func session(s *Software) {
 		s.Session = "x11"
 	case os.Getenv("SSH_CONNECTION") != "":
 		s.Session = "ssh"
-	default:
+	case runtime.GOOS != "windows" && runtime.GOOS != "darwin":
 		s.Session = "tty"
 	}
 	s.Desktop = strings.ReplaceAll(firstEnv("XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "XDG_SESSION_DESKTOP"), ":", ", ")

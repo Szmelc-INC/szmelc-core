@@ -197,8 +197,13 @@ func displays() []Display {
 
 func sensors() []Sensor {
 	var out []Sensor
+	seen := map[string]int{}
 	for _, d := range glob("/sys/class/hwmon/hwmon*") {
 		chip := read(d + "/name")
+		// Two drives of a kind: nvme, nvme#2.
+		if seen[chip]++; seen[chip] > 1 {
+			chip += "#" + strconv.Itoa(seen[chip])
+		}
 		inputs := glob(d + "/temp*_input")
 		sort.Strings(inputs)
 		for n, in := range inputs {
@@ -213,7 +218,7 @@ func sensors() []Sensor {
 			out = append(out, Sensor{Chip: chip, Label: label, Celsius: v / 1000})
 		}
 	}
-	return out
+	return rankSensors(out)
 }
 
 func firmware(fw *Firmware) {

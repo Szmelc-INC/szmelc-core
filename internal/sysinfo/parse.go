@@ -3,6 +3,7 @@ package sysinfo
 import (
 	"bufio"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -307,4 +308,23 @@ func countLines(s string, skip int) int {
 		}
 	}
 	return max(0, n-skip)
+}
+
+// sensorRank puts the CPU first, then GPUs, then the rest.
+func sensorRank(chip string) int {
+	switch chip {
+	case "k10temp", "zenpower", "coretemp", "cpu_thermal", "acpitz", "cpu":
+		return 0
+	case "amdgpu", "nvidia", "nouveau", "radeon", "i915", "xe":
+		return 1
+	}
+	return 2
+}
+
+// rankSensors orders readings by sensorRank, keeping the order within.
+func rankSensors(s []Sensor) []Sensor {
+	slices.SortStableFunc(s, func(a, b Sensor) int {
+		return sensorRank(strings.Split(a.Chip, "#")[0]) - sensorRank(strings.Split(b.Chip, "#")[0])
+	})
+	return s
 }

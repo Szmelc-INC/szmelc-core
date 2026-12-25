@@ -64,7 +64,11 @@ func (a *App) fetchCmd() *cobra.Command {
 func (a *App) fetch(i *sysinfo.Info) {
 	key := ui.Bold.Inherit(ui.Accent)
 	user := key.Render(i.Host.User) + ui.Muted.Render("@") + key.Render(i.Host.Hostname)
-	info := []string{user, ui.Line.Render(strings.Repeat("─", lipgloss.Width(user)))}
+	line := "─"
+	if ui.G.Name == "ascii" {
+		line = "-"
+	}
+	info := []string{user, ui.Line.Render(strings.Repeat(line, lipgloss.Width(user)))}
 	rows := i.Summary()
 	kw := 0
 	for _, r := range rows {
@@ -75,11 +79,10 @@ func (a *App) fetch(i *sysinfo.Info) {
 			info = append(info, key.Render(fmt.Sprintf("%-*s", kw, r.Key))+"  "+r.Value)
 		}
 	}
-	info = append(info, "", sysinfo.Swatch(3))
-
 	width := 0
 	if f, ok := a.Out.(*os.File); ok && ui.IsTerminal(f) {
 		width = sysinfo.Width(f)
+		info = append(info, "", sysinfo.Swatch(3))
 	}
 	if width < sysinfo.LogoWidth+50 {
 		for _, l := range info {

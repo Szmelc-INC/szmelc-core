@@ -46,7 +46,14 @@ func RemoveUserPath(dir string) (bool, error) {
 }
 
 func editUserPath(edit func(string) (string, bool)) (bool, error) {
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, envKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	return editPath(registry.CURRENT_USER, envKey, edit)
+}
+
+// machineEnvKey holds the PATH of all users; writing it needs Administrator.
+const machineEnvKey = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+
+func editPath(root registry.Key, key string, edit func(string) (string, bool)) (bool, error) {
+	k, _, err := registry.CreateKey(root, key, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return false, err
 	}

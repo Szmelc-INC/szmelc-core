@@ -111,6 +111,7 @@ func NewRoot(a *App) *cobra.Command {
 // Main runs the program and returns its exit code.
 func Main(ctx context.Context, tui func(*App) error) int {
 	a := &App{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, RunTUI: tui}
+	apps.FixToolPath() // Windows: git and friends installed but missing from PATH
 	err := NewRoot(a).ExecuteContext(ctx)
 	if a.Elevated {
 		// The elevated copy has its own console window: keep it readable.

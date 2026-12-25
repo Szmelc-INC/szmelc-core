@@ -207,7 +207,7 @@ func (a *App) daemonsCmd() *cobra.Command {
 		Long: "List the services, timers, sockets and path units of Szmelc software, system and user scope,\n" +
 			"or show one unit. Szmelc means: named after a catalog app or program, or running one.\n" +
 			"systemd is fully supported; OpenRC, runit and launchd are listed as far as they tell.",
-		Example: "szmelc daemons\nszmelc daemons --all\nszmelc daemons wrapi.service\nszmelc daemons restart wrapi.service --user\nszmelc daemons logs wrapi.service -n 100",
+		Example: "szmelc daemons\nszmelc daemons --all\nszmelc daemons wrapi.service\nszmelc daemons restart wrapi.service --user\nszmelc daemons logs wrapi.service --lines 100",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if len(args) == 1 {
@@ -228,10 +228,10 @@ func (a *App) daemonsCmd() *cobra.Command {
 	n := 50
 	logs := &cobra.Command{
 		Use: "logs <unit>", Aliases: []string{"log"}, Short: "The last log lines of a unit (journalctl, no root)", Args: cobra.ExactArgs(1),
-		Example: "szmelc daemons logs wrapi.service --user -n 200",
+		Example: "szmelc daemons logs wrapi.service --user --lines 200",
 		RunE:    func(_ *cobra.Command, args []string) error { return a.unitLogs(args[0], scopeOf(user), n) },
 	}
-	logs.Flags().IntVarP(&n, "lines", "n", 50, "how many lines")
+	logs.Flags().IntVarP(&n, "lines", "l", 50, "how many lines (-n is --dry-run)")
 	c.AddCommand(logs)
 	return c
 }

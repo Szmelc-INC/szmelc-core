@@ -91,8 +91,7 @@ func (t *monitorTab) Update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	switch msg.(type) {
-	case ultui.ExitMsg:
-		t.m.Close()
+	case ultui.ExitMsg: // Run closes the panes on the way out
 		return tea.Quit
 	case tea.WindowSizeMsg: // the whole terminal; View passes the content area
 		return nil
@@ -102,6 +101,14 @@ func (t *monitorTab) Update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return t.m.Update(msg)
+}
+
+// Close stops the processes of the panes; Run calls it when the TUI ends.
+func (t *monitorTab) Close() {
+	if t.m != nil {
+		t.m.Close()
+		t.m = nil
+	}
 }
 
 func (t *monitorTab) View(w, h int) string {

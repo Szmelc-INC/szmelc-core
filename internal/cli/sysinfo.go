@@ -62,6 +62,13 @@ func (a *App) fetchCmd() *cobra.Command {
 // fetch prints the logo next to the summary, or the summary alone when the
 // output is narrow or not a terminal.
 func (a *App) fetch(i *sysinfo.Info) {
+	// The fetch is the OS dashboard on stdout: same logo, same colours.
+	o := sysinfo.Identify()
+	if t := a.Option("dash-theme"); t != "" && t != "os" {
+		ui.Apply(t, ui.Palette{})
+	} else if o.Color != "" {
+		ui.Use(ui.Brand(o.Color))
+	}
 	key := ui.Bold.Inherit(ui.Accent)
 	user := key.Render(i.Host.User) + ui.Muted.Render("@") + key.Render(i.Host.Hostname)
 	line := "─"
@@ -90,7 +97,7 @@ func (a *App) fetch(i *sysinfo.Info) {
 		}
 		return
 	}
-	logo := sysinfo.OSLogo(sysinfo.Identify(), ui.G.Name == "ascii")
+	logo := sysinfo.OSLogo(o, ui.G.Name == "ascii")
 	top := max(0, (len(info)-len(logo))/2)
 	for n := 0; n < max(len(info), len(logo)+top); n++ {
 		l := strings.Repeat(" ", sysinfo.LogoWidth)

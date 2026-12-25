@@ -21,12 +21,13 @@ type OS struct {
 // osOf is the OS of an os-release file's fields.
 func osOf(m map[string]string) OS {
 	o := OS{ID: strings.ToLower(m["ID"]), Like: strings.Fields(strings.ToLower(m["ID_LIKE"])), Name: m["NAME"]}
-	o.Color = ansiHex(m["ANSI_COLOR"])
-	if o.Color == "" {
-		if l, ok := lookup(o.ID, o.Like); ok {
-			o.Color = l.color
-		}
+	// A 24-bit ANSI_COLOR is the brand colour; a 16-colour code is only a
+	// hint, so the known colour of the system goes first.
+	c, exact := ansiHex(m["ANSI_COLOR"])
+	if l, ok := lookup(o.ID, o.Like); ok && !exact {
+		c = l.color
 	}
+	o.Color = c
 	return o
 }
 
@@ -54,20 +55,21 @@ var ansi16 = map[int]string{
 }
 
 // ansiHex turns an os-release ANSI_COLOR (SGR parameters such as
-// "38;2;23;147;209" or "0;34") into #rrggbb, or "".
-func ansiHex(s string) string {
+// "38;2;23;147;209" or "0;34") into #rrggbb, or ""; exact tells a 24-bit
+// colour from one of the 16 ANSI colours.
+func ansiHex(s string) (hex string, exact bool) {
 	f := strings.Split(strings.TrimSpace(s), ";")
 	n := make([]int, len(f))
 	for i, x := range f {
 		v, err := strconv.Atoi(x)
 		if err != nil {
-			return ""
+			return "", false
 		}
 		n[i] = v
 	}
 	for i := 0; i+4 < len(n); i++ {
 		if n[i] == 38 && n[i+1] == 2 && n[i+2] < 256 && n[i+3] < 256 && n[i+4] < 256 {
-			return fmt.Sprintf("#%02x%02x%02x", n[i+2], n[i+3], n[i+4])
+			return fmt.Sprintf("#%02x%02x%02x", n[i+2], n[i+3], n[i+4]), true
 		}
 	}
 	for i := len(n) - 1; i >= 0; i-- {
@@ -75,10 +77,10 @@ func ansiHex(s string) string {
 			if n[0] == 1 && n[i] < 90 { // bold = the bright variant
 				c = ansi16[n[i]+60]
 			}
-			return c
+			return c, false
 		}
 	}
-	return ""
+	return "", false
 }
 
 type osLogo struct {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -97,6 +98,32 @@ func Setup(mode, truecolor, theme string, p Palette, out io.Writer) {
 	Apply(theme, p)
 }
 
+// sgr matches one Select Graphic Rendition sequence.
+var sgr = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
+
+// clearsBg reports whether SGR parameters reset the background: an empty
+// list, 0 or 49, skipping the arguments of extended colours (38/48/58;5;n
+// and 38/48/58;2;r;g;b) so a colour index of 0 does not count.
+func clearsBg(params string) bool {
+	if params == "" {
+		return true
+	}
+	f := strings.FieldsFunc(params, func(r rune) bool { return r == ';' || r == ':' })
+	for i := 0; i < len(f); i++ {
+		switch f[i] {
+		case "", "0", "00", "49":
+			return true
+		case "38", "48", "58":
+			if i+1 < len(f) && f[i+1] == "5" {
+				i += 2
+			} else if i+1 < len(f) && f[i+1] == "2" {
+				i += 4
+			}
+		}
+	}
+	return false
+}
+
 // Paint fills the whole frame with the Bg colour of the palette: every line
 // starts with it, gets it back after each reset of a styled span and is padded
 // to w columns. Without colours or a Bg it returns the frame unchanged.
@@ -112,8 +139,12 @@ func Paint(frame string, w int) string {
 	on := termenv.CSI + seq + "m"
 	ls := strings.Split(frame, "\n")
 	for i, l := range ls {
-		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+on)
-		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+on)
+		l = sgr.ReplaceAllStringFunc(l, func(e string) string {
+			if clearsBg(e[2 : len(e)-1]) {
+				return e + on
+			}
+			return e
+		})
 		ls[i] = on + l + strings.Repeat(" ", max(0, w-lipgloss.Width(l))) + "\x1b[0m"
 	}
 	return strings.Join(ls, "\n")

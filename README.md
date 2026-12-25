@@ -36,7 +36,7 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
 | `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
 | `szmelc repo add saur` | adds the signed pacman repository |
-| `szmelc fetch [hardware\|firmware\|software\|all]` | system dashboard: a fetch with the logo of your OS, or one section in detail |
+| `szmelc fetch [hardware\|firmware\|software\|all]` | system dashboard: a fetch with the logo and colours of your OS (`dash-theme`), or one section in detail |
 | `szmelc tools [NAME]`, `tools repos`, `tools list` | package managers by kind, their repositories (multilib, chaotic-aur, SAUR, AUR via a helper, apt, dnf, flatpak…), system tools with versions |
 | `szmelc daemons [UNIT]`, `daemons start\|stop\|restart\|enable\|disable\|logs UNIT` | services and timers of Szmelc software (systemd system and `--user`; OpenRC, runit, launchd as far as they tell); `--all` for every unit |
 | `szmelc ps [PID]`, `ps kill [--force] PID...` | which Szmelc software runs where: CPU, memory, age, app; `--all`, `--sort cpu\|mem\|pid\|name\|age` |
@@ -46,7 +46,7 @@ Every command that changes something first prints the exact commands and asks. `
 
 ## The TUI
 
-`szmelc` on a terminal opens a TUI with two views; **F12** switches between them. The **Szmelc** view: *Apps* (install, update, switch, remove, with a detail panel), *Daemons* (start, stop, restart, enable, logs), *Processes* (a task manager with sort, tree view and kill) and *Tools* (package managers, repositories, tools). The **OS dashboard** has its own tabs, the real logo of your system and, by default, its official colours (os-release `ANSI_COLOR`, else a known colour per distribution): *Dashboard* (logo, summary and live meters for CPU, memory, swap, disk and battery), *Hardware*, *Firmware* (BIOS/UEFI, boot mode, Secure Boot, TPM, microcode), *Software* (session, DE/WM, terminal, package counts, runtimes) and *Monitor*: [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) panes with htop, the journal's warnings and a shell (your own layout: `~/.config/szmelc-core/monitor.json`, the JSON of `ultui run`; there only F12 and ctrl+left/right stay with Szmelc).
+`szmelc` on a terminal opens a TUI with two views; **F12** switches between them. The **Szmelc** view: *Apps* (install, update, switch, remove, with a detail panel), *Daemons* (start, stop, restart, enable, logs), *Processes* (a task manager with sort, tree view and kill) and *Tools* (package managers, repositories, tools). The **OS dashboard** has its own tabs, the real logo of your system and, by default, its official colours (os-release `ANSI_COLOR`, else a known colour per distribution): *Dashboard* (logo, summary and live meters for CPU, memory, swap, disk and battery), *Hardware*, *Firmware* (BIOS/UEFI, boot mode, Secure Boot, TPM, microcode), *Software* (session, DE/WM, terminal, package counts, runtimes) and *Monitor*: [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) panes with htop, the journal's warnings and a shell (OS logos come from [fastfetch](https://github.com/fastfetch-cli/fastfetch), MIT, see `internal/sysinfo/LICENSE.fastfetch`) (your own layout: `~/.config/szmelc-core/monitor.json`, the JSON of `ultui run`; there only F12 and ctrl+left/right stay with Szmelc).
 
 | key | everywhere |
 |---|---|

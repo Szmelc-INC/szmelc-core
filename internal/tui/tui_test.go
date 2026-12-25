@@ -251,3 +251,17 @@ func TestReloadMonitors(t *testing.T) {
 		t.Errorf("after reload: %d tabs, want %d", got, n+1)
 	}
 }
+
+func TestAltDigitsInMonitors(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	os.MkdirAll(filepath.Join(dir, "szmelc-core"), 0o755)
+	os.WriteFile(filepath.Join(dir, "szmelc-core", "monitor.json"), []byte(`{"name":"t","layout":{"pane":{"type":"text","content":"x"}}}`), 0o644)
+	m := newModel(&Env{App: &cli.App{}})
+	m.goTab("monitor")
+	m.cur().View(40, 10)
+	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2"), Alt: true})
+	if id := mm.(model).cur().ID(); id == "monitor" {
+		t.Errorf("alt+2 stayed on %s", id)
+	}
+}

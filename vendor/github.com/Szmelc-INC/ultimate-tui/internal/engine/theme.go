@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -271,7 +273,11 @@ func ValidStyleName(name string) bool {
 
 // ThemeNames / StyleNames list the canonical (non-alias) names, sorted, with
 // the default first. Used by `ultui config` and the F3 settings menu.
-func ThemeNames() []string { return namesWithDefaultFirst(palettes, defaultThemeName) }
+// ThemeNames lists the palettes a user can pick; host palettes (SetPalette
+// from package ultui, "host-*") are not among them.
+func ThemeNames() []string {
+	return slices.DeleteFunc(namesWithDefaultFirst(palettes, defaultThemeName), func(n string) bool { return strings.HasPrefix(n, "host-") })
+}
 func StyleNames() []string { return namesWithDefaultFirst(stylesets, defaultStyleName) }
 
 func namesWithDefaultFirst[V any](m map[string]V, first string) []string {
@@ -349,4 +355,34 @@ func buildTheme(themeName, styleName string) theme {
 	}
 
 	return t
+}
+
+// Colors is a palette a host program passes in as hex strings (package
+// ultui). Empty fields fall back to the "auto" palette.
+type Colors struct {
+	Subtle, Accent, Accent2, Warn, Success, Text, BarBg, ModeFg, Surface, OnSurface, Fill, OnFill string
+}
+
+// SetPalette adds or replaces a named palette. Models pick a replaced one up
+// on their next SetTheme.
+func SetPalette(name string, c Colors) {
+	base := palettes[defaultThemeName]
+	pick := func(hex string, def lipgloss.TerminalColor) lipgloss.TerminalColor {
+		if hex == "" {
+			return def
+		}
+		return lipgloss.Color(hex)
+	}
+	palettes[name] = palette{
+		subtle: pick(c.Subtle, base.subtle), accent: pick(c.Accent, base.accent), accent2: pick(c.Accent2, base.accent2),
+		warn: pick(c.Warn, base.warn), success: pick(c.Success, base.success), text: pick(c.Text, base.text),
+		barBg: pick(c.BarBg, base.barBg), modeFg: pick(c.ModeFg, base.modeFg), surface: pick(c.Surface, base.surface),
+		onSurface: pick(c.OnSurface, base.onSurface), fill: pick(c.Fill, base.fill), onFill: pick(c.OnFill, base.onFill),
+	}
+}
+
+// SetTheme switches the Model to a palette by name and redraws with it.
+func (m *Model) SetTheme(name string) {
+	m.themeName = resolveThemeName(name)
+	m.invalidateTheme()
 }

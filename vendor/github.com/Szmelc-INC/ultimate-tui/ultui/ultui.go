@@ -4,6 +4,7 @@
 package ultui
 
 import (
+	"fmt"
 	"reflect"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -90,4 +91,15 @@ func wrap(c tea.Cmd) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+// Colors is a palette as hex strings; empty fields keep ULTIMATE TUI's own.
+type Colors = engine.Colors
+
+// Theme makes the layout use the host's colours (chrome, borders, status
+// bar); call it again whenever the host's theme changes.
+func (m *Model) Theme(c Colors) {
+	name := fmt.Sprintf("host-%p", m)
+	engine.SetPalette(name, c)
+	m.m.SetTheme(name)
 }

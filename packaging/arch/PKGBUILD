@@ -2,7 +2,7 @@
 # Szmelc Core. SAUR (https://github.com/Szmelc-INC/SAUR) builds this file from main.
 
 pkgname=szmelc
-pkgver=0.8.2
+pkgver=0.8.3
 pkgrel=1
 pkgdesc='The base of all Szmelc software: find, install, update and switch it on any system (CLI + TUI)'
 arch=('x86_64' 'aarch64')

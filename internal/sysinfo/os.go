@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -98,4 +99,18 @@ func lookup(id string, like []string) (osLogo, bool) {
 		}
 	}
 	return osLogo{}, false
+}
+
+// KnownOS lists every system with a built-in logo, sorted by ID, for previews.
+func KnownOS() []OS {
+	ids := make([]string, 0, len(osLogos))
+	for id := range osLogos {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]OS, len(ids))
+	for i, id := range ids {
+		out[i] = OS{ID: id, Name: id, Color: osLogos[id].color}
+	}
+	return out
 }

@@ -199,9 +199,9 @@ func TestProgramFiles(t *testing.T) {
 		{goos: "linux", src: "foo.sh", data: "#!/bin/sh\n", want: map[string]string{"foo": "#!/bin/sh\n"}},
 		{goos: "linux", src: "foo.sh", data: "#!/bin/sh\n", script: "/a/tree/foo.sh", want: map[string]string{"foo": "exec '/a/tree/foo.sh' \"$@\""}},
 		{goos: "windows", src: "dvd", data: "MZ\x90", want: map[string]string{"foo.exe": "MZ"}},
-		{goos: "windows", src: "x.ps1", data: "Write-Host", want: map[string]string{"foo.ps1": "Write-Host", "foo.cmd": `-File "` + final + `\foo.ps1" %*`}},
-		{goos: "windows", src: "main.ps1", data: "Write-Host", script: final + `\tree\main.ps1`, want: map[string]string{"foo.cmd": `ExecutionPolicy Bypass -File "` + final + `\tree\main.ps1" %*`}},
-		{goos: "windows", src: "foo", data: "#!/usr/bin/env bash\n", want: map[string]string{"foo": "#!", "foo.cmd": `"C:\Git\bin\bash.exe" "C:/Users/x/AppData/Local/szmelc-core/apps/foo/foo" %*`}},
+		{goos: "windows", src: "x.ps1", data: "Write-Host", want: map[string]string{"foo.ps1": "Write-Host", "foo.exe": "", "foo.shim": "-File\r\n" + final + `\foo.ps1`}},
+		{goos: "windows", src: "main.ps1", data: "Write-Host", script: final + `\tree\main.ps1`, want: map[string]string{"foo.exe": "", "foo.shim": "Bypass\r\n-File\r\n" + final + `\tree\main.ps1`}},
+		{goos: "windows", src: "foo", data: "#!/usr/bin/env bash\n", want: map[string]string{"foo": "#!", "foo.exe": "", "foo.shim": "C:\\Git\\bin\\bash.exe\r\nC:/Users/x/AppData/Local/szmelc-core/apps/foo/foo\r\n"}},
 		{goos: "windows", src: "go.bat", data: "@echo hi", want: map[string]string{"foo.cmd": "@echo hi"}},
 		{goos: "windows", src: "foo.py", data: "#!/usr/bin/env python3\n", fail: true},
 		{goos: "windows", src: "foo.txt", data: "hello", fail: true},
@@ -223,10 +223,6 @@ func TestProgramFiles(t *testing.T) {
 	}
 	if _, err := programFiles("windows", "foo", "foo", []byte("#!/bin/bash\n"), final, "", noBash); err == nil {
 		t.Error("a bash script without bash was accepted")
-	}
-	l := string(launcher("foo", `"100%.exe"`))
-	if !strings.Contains(l, "\r\n") || !strings.HasSuffix(l, "exit /b %errorlevel%\r\n") || cmdQuote("100%") != `"100%%"` {
-		t.Errorf("launcher %q", l)
 	}
 }
 

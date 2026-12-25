@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ type App struct {
 	Out, Err io.Writer
 	In       io.Reader
 
-	JSON, Yes, DryRun, Refresh, NoColor bool
+	JSON, Yes, DryRun, Refresh, NoColor, Elevated bool
 
 	cfg    config
 	info   *platform.Info
@@ -82,6 +83,8 @@ func NewRoot(a *App) *cobra.Command {
 	pf.BoolVarP(&a.Yes, "yes", "y", false, "do not ask for confirmation")
 	pf.BoolVarP(&a.DryRun, "dry-run", "n", false, "show what would be done and stop")
 	pf.BoolVar(&a.Refresh, "refresh", false, "download the lists again instead of using the cache")
+	pf.BoolVar(&a.Elevated, "elevated", false, "set by the Administrator relaunch: wait for ENTER before closing")
+	_ = pf.MarkHidden("elevated")
 
 	groups := []struct {
 		id, title string
@@ -108,7 +111,19 @@ func NewRoot(a *App) *cobra.Command {
 // Main runs the program and returns its exit code.
 func Main(ctx context.Context, tui func(*App) error) int {
 	a := &App{Out: os.Stdout, Err: os.Stderr, In: os.Stdin, RunTUI: tui}
+	apps.FixToolPath() // Windows: git and friends installed but missing from PATH
 	err := NewRoot(a).ExecuteContext(ctx)
+	if a.Elevated {
+		// The elevated copy has its own console window: keep it readable.
+		if err != nil {
+			fmt.Fprintln(a.Err, ui.Danger.Render("szmelc:"), err)
+		}
+		fmt.Fprint(a.Out, "\n  Press ENTER to close ")
+		_, _ = bufio.NewReader(a.In).ReadString('\n')
+		if err != nil {
+			return 1
+		}
+	}
 	if err == nil {
 		return 0
 	}
@@ -168,9 +183,10 @@ func (a *App) ok(f string, v ...any) {
 
 // step is one action of a plan: either a command or a function.
 type step struct {
-	text string
-	argv []string
-	run  func() error
+	text  string
+	argv  []string
+	run   func() error
+	admin bool // needs Administrator on Windows (argv steps say so with platform.WinElevate)
 }
 
 // perform shows the plan, asks once, then runs it. Every change to the system
@@ -180,8 +196,17 @@ func (a *App) perform(what string, steps []step) error {
 		return nil
 	}
 	a.title(what)
+	admin := false
+	for i, s := range steps {
+		if len(s.argv) > 1 && s.argv[0] == platform.WinElevate {
+			steps[i].argv, steps[i].admin = s.argv[1:], true
+		}
+		admin = admin || steps[i].admin
+	}
 	for _, s := range steps {
-		if s.argv != nil {
+		if s.admin {
+			a.say("%s %s %s", ui.Silver.Render("#"), s.text+quote(s.argv), ui.Muted.Render("(as Administrator)"))
+		} else if s.argv != nil {
 			a.say("%s %s", ui.Silver.Render("$"), quote(s.argv))
 		} else {
 			a.say("%s %s", ui.Silver.Render("·"), s.text)
@@ -190,6 +215,9 @@ func (a *App) perform(what string, steps []step) error {
 	if a.DryRun {
 		a.say("%s", ui.Muted.Render("dry run: nothing was changed"))
 		return nil
+	}
+	if admin && runtime.GOOS == "windows" && !platform.IsAdmin() {
+		return a.relaunchAdmin()
 	}
 	if !a.Yes {
 		if !ui.IsTerminal(a.In) {
@@ -219,6 +247,30 @@ func (a *App) perform(what string, steps []step) error {
 		}
 	}
 	return failed
+}
+
+// relaunchAdmin runs the same szmelc command again as Administrator (UAC), after
+// ENTER, and waits for it. The plan was shown already: ENTER is the consent.
+func (a *App) relaunchAdmin() error {
+	if !a.Yes {
+		if !ui.IsTerminal(a.In) {
+			return errors.New("needs Administrator: run from an elevated terminal, or on a terminal to get the prompt")
+		}
+		fmt.Fprint(a.Out, "\n  Press ENTER to run as Administrator (Ctrl+C cancels) ")
+		if _, err := bufio.NewReader(a.In).ReadString('\n'); err != nil {
+			return errors.New("cancelled, nothing was changed")
+		}
+	}
+	args := append(slices.Clone(os.Args[1:]), "--yes", "--elevated")
+	code, err := platform.RunAsAdmin(args)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("the Administrator run failed (exit code %d)", code)
+	}
+	a.ok("done as Administrator")
+	return nil
 }
 
 func quote(argv []string) string {

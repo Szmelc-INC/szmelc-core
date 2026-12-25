@@ -236,9 +236,9 @@ func link(name string, bins []string) error {
 				continue
 			}
 			// Symbolic links need extra rights on Windows: copy and leave a marker.
-			data, err := os.ReadFile(target)
+			err := copyFile(target, p)
 			if err == nil {
-				err = errors.Join(os.WriteFile(p, data, 0o755), os.WriteFile(p+".szmelc-core", nil, 0o644))
+				err = os.WriteFile(p+".szmelc-core", nil, 0o644)
 			}
 			if err != nil {
 				return err

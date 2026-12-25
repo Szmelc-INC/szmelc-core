@@ -37,6 +37,9 @@ func Asset() string {
 
 // IsCore reports whether a file is this program, in any version.
 func IsCore(path string) bool {
+	if isShim(path) {
+		return false
+	}
 	bi, err := buildinfo.ReadFile(path)
 	return err == nil && bi.Main.Path == Module
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -13,8 +14,11 @@ import (
 )
 
 // Programs on disk. Elsewhere a program is one executable file. Windows starts
-// only a few kinds of files by name, .exe and .cmd among them, so there a
-// script gets a .cmd launcher that runs it with its interpreter. Launchers name
+// only a few kinds of files by name, so there a script gets a launcher: a copy
+// of szmelc.exe named prog.exe with a prog.shim next to it naming the program
+// and its first arguments (see RunShim). A real .exe works the same from
+// PowerShell, cmd.exe and other programs, unlike a .cmd (quoting, Ctrl+C
+// "Terminate batch job?", exit codes). Launchers name
 // the script by its final path: the directory a build happens in is renamed to
 // the app's directory afterwards.
 
@@ -22,19 +26,97 @@ import (
 // Windows looks for them.
 func names(prog string) []string {
 	if runtime.GOOS == "windows" {
-		return []string{prog + ".exe", prog + ".cmd"}
+		return []string{prog + ".exe", prog + ".shim", prog + ".cmd"}
 	}
 	return []string{prog}
 }
 
-// writeFiles writes what programFiles returned into dir.
+// writeFiles writes what programFiles returned into dir. A nil .exe is a shim:
+// a copy of this program.
 func writeFiles(dir string, files map[string][]byte) error {
 	for n, b := range files {
-		if err := os.WriteFile(filepath.Join(dir, n), b, 0o755); err != nil {
+		p := filepath.Join(dir, n)
+		if b == nil && strings.HasSuffix(n, ".exe") {
+			self, err := Self()
+			if err == nil {
+				err = copyFile(self, p)
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.WriteFile(p, b, 0o755); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// copyFile hard-links src to dst when it can (same volume), else copies it.
+func copyFile(src, dst string) error {
+	_ = os.Remove(dst)
+	if os.Link(src, dst) == nil {
+		return nil
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o755)
+}
+
+// shim is the .shim file of a launcher: the program, then one argument per
+// line, put before the caller's arguments.
+func shim(argv ...string) []byte { return []byte(strings.Join(argv, "\r\n") + "\r\n") }
+
+// shimFile is the .shim next to program p, when p is a launcher.
+func shimFile(p string) string {
+	return strings.TrimSuffix(p, filepath.Ext(p)) + ".shim"
+}
+
+func isShim(p string) bool {
+	_, err := os.Stat(shimFile(p))
+	return err == nil
+}
+
+// RunShim runs the program a launcher names, when this executable is one
+// (prog.exe with prog.shim next to it), and returns its exit code.
+func RunShim() (int, bool) {
+	if runtime.GOOS != "windows" {
+		return 0, false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return 0, false
+	}
+	b, err := os.ReadFile(shimFile(self))
+	if err != nil {
+		return 0, false
+	}
+	var argv []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimRight(l, "\r"); l != "" {
+			argv = append(argv, l)
+		}
+	}
+	if len(argv) == 0 {
+		fmt.Fprintln(os.Stderr, "szmelc: empty launcher", shimFile(self))
+		return 1, true
+	}
+	// Ctrl+C reaches the whole console; the program decides, the shim waits.
+	signal.Ignore(os.Interrupt)
+	c := exec.Command(argv[0], append(argv[1:], os.Args[1:]...)...)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode(), true
+		}
+		fmt.Fprintln(os.Stderr, "szmelc:", err)
+		return 1, true
+	}
+	return 0, true
 }
 
 // programFiles returns the files of program prog, keyed by name. data is the
@@ -59,19 +141,19 @@ func programFiles(goos, prog, src string, data []byte, final, script string, bas
 			out[prog+".exe"] = data
 			return out, nil
 		}
-		out[prog+".cmd"] = launcher(prog, cmdQuote(script))
+		out[prog+".exe"], out[prog+".shim"] = nil, shim(script)
 	case ext == ".cmd" || ext == ".bat":
 		if script == "" {
 			out[prog+".cmd"] = data
 			return out, nil
 		}
-		out[prog+".cmd"] = launcher(prog, "call "+cmdQuote(script))
+		out[prog+".exe"], out[prog+".shim"] = nil, shim("cmd.exe", "/d", "/c", "call", script)
 	case ext == ".ps1":
 		if script == "" {
 			script = join(prog + ".ps1")
 			out[prog+".ps1"] = data
 		}
-		out[prog+".cmd"] = launcher(prog, "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "+cmdQuote(script))
+		out[prog+".exe"], out[prog+".shim"] = nil, shim("powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script)
 	case bytes.HasPrefix(data, []byte("#!")):
 		if in := interpreter(data); in != "sh" && in != "bash" && in != "dash" {
 			return nil, fmt.Errorf("%s is a %s script, which Core cannot start on Windows", prog, in)
@@ -85,17 +167,11 @@ func programFiles(goos, prog, src string, data []byte, final, script string, bas
 			out[prog] = data
 		}
 		// bash gets C:/x/y: with backslashes the script's own dirname "$0" breaks.
-		out[prog+".cmd"] = launcher(prog, cmdQuote(b)+" "+cmdQuote(strings.ReplaceAll(script, `\`, "/")))
+		out[prog+".exe"], out[prog+".shim"] = nil, shim(b, strings.ReplaceAll(script, `\`, "/"))
 	default:
 		return nil, fmt.Errorf("%s (%s) is neither a Windows program nor a script Core can start", prog, src)
 	}
 	return out, nil
-}
-
-// launcher is a .cmd file that runs line with the caller's arguments and
-// returns its exit code.
-func launcher(prog, line string) []byte {
-	return []byte("@echo off\r\nrem Szmelc Core launcher for " + prog + "\r\n" + line + " %*\r\nexit /b %errorlevel%\r\n")
 }
 
 // interpreter is the program a script names in its first line, through env too.
@@ -117,10 +193,6 @@ func interpreter(data []byte) string {
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// cmdQuote quotes a path for a .cmd file. Paths cannot hold a quote; a percent
-// sign would start a variable.
-func cmdQuote(s string) string { return `"` + strings.ReplaceAll(s, "%", "%%") + `"` }
 
 // findBash finds the bash of Git for Windows. The bash.exe in System32 or
 // WindowsApps starts WSL, which cannot see Windows paths the same way.

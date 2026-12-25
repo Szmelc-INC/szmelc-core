@@ -1,0 +1,9 @@
+systemd-ask-password-wall.path                                                            loaded    active   waiting   Forward Password Requests to Wall Directory Watch
+accounts-daemon.service                                                                   loaded    active   running   Accounts Service
+apparmor.service                                                                          not-found inactive dead    apparmor.service
+● broken.service                                                                          loaded    failed   failed    A Broken Thing
+wrapi.service                                                          loaded    active   running WRAPI - AI chat wrapper API (localhost)
+claude-budget-watch.timer                                              loaded    active   waiting claude-budget: check Claude usage limits every 15 min
+szmelc-mem-ingest.service                                              loaded    inactive dead    szmelc-mem: incremental ingest of AI chat transcripts
+helper.timer                                                           loaded    active   waiting Runs the helper
+

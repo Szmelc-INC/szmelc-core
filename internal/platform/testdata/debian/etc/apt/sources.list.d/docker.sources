@@ -1,0 +1,10 @@
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: bookworm
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+
+Types: deb
+URIs: https://old.example/debian
+Suites: stable
+Enabled: no

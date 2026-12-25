@@ -1,0 +1,4 @@
+# main
+deb http://deb.debian.org/debian bookworm main
+deb [arch=amd64 signed-by=/k.gpg] http://security.debian.org/debian-security bookworm-security main
+deb-src http://deb.debian.org/debian bookworm main

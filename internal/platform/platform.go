@@ -109,7 +109,7 @@ func IsTermux() bool {
 
 // Detect inspects the system.
 func Detect() *Info {
-	i := &Info{OS: runtime.GOOS, Arch: runtime.GOARCH, Root: os.Geteuid() == 0}
+	i := &Info{OS: runtime.GOOS, Arch: runtime.GOARCH, Root: IsAdmin()}
 	i.Shell = filepath.Base(os.Getenv("SHELL"))
 	if i.Shell == "." {
 		i.Shell = ""
@@ -240,9 +240,16 @@ func Has(name string) bool {
 }
 
 // elevate picks the command that runs something as root. $SZMELC_ELEVATE wins.
+// WinElevate marks, as the first word of a command, a command that needs
+// Administrator on Windows. perform strips it and relaunches szmelc elevated.
+const WinElevate = "runas"
+
 func elevate(root bool) string {
-	if root || runtime.GOOS == "windows" {
+	if root {
 		return ""
+	}
+	if runtime.GOOS == "windows" {
+		return WinElevate
 	}
 	if e := os.Getenv("SZMELC_ELEVATE"); e != "" {
 		return e

@@ -216,7 +216,11 @@ func (a *App) installSelf(user bool, name string) error {
 		if user || p.Elevate == "" && !p.Root {
 			return fmt.Errorf("cannot write to %s; try: szmelc install --user", dir)
 		}
-		s = step{argv: p.AsRoot("install", "-Dm755", self, target)}
+		if runtime.GOOS == "windows" {
+			s.admin = true
+		} else {
+			s = step{argv: p.AsRoot("install", "-Dm755", self, target)}
+		}
 	}
 	steps := []step{s}
 	if runtime.GOOS == "windows" && !apps.UserPathHas(dir) {

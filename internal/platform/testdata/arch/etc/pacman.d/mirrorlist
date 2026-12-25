@@ -1,0 +1,4 @@
+## Germany
+#Server = https://off.example/$repo/os/$arch
+Server = https://a.example/$repo/os/$arch
+Server = https://b.example/$repo/os/$arch

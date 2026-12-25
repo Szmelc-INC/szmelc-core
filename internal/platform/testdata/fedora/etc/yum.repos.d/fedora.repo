@@ -1,0 +1,9 @@
+[fedora]
+name=Fedora $releasever
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-$releasever
+enabled=1
+
+[fedora-debuginfo]
+name=Fedora debug
+baseurl=https://dl.example/debug
+enabled=0

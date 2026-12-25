@@ -46,11 +46,14 @@ var toolTable = []struct {
 	names []string
 }{
 	{"download", []string{"curl", "wget", "aria2c", "fetch"}},
-	{"source", []string{"git", "gh", "make", "go", "gcc", "clang", "cargo", "node", "python3"}},
+	{"vcs", []string{"git", "gh", "glab", "hg", "svn"}},
+	{"build", []string{"make", "cmake", "ninja", "meson", "go", "gcc", "clang", "cargo", "rustc"}},
+	{"runtime", []string{"python3", "node", "bun", "deno", "java"}},
+	{"container", []string{"docker", "podman", "distrobox"}},
 	{"shell", []string{"sh", "dash", "bash", "zsh", "fish", "pwsh"}},
-	{"archive", []string{"tar", "gzip", "xz", "zstd", "unzip"}},
+	{"archive", []string{"tar", "gzip", "xz", "zstd", "unzip", "7z"}},
 	{"verify", []string{"gpg", "sha256sum", "shasum", "openssl"}},
-	{"extra", []string{"jq", "fzf", "tmux"}},
+	{"extra", []string{"jq", "fzf", "tmux", "rg", "fd"}},
 }
 
 // Root is prefixed to absolute paths when reading system files, so tests can

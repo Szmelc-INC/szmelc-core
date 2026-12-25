@@ -36,7 +36,7 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
 | `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
 | `szmelc repo add saur` | adds the signed pacman repository |
-| `szmelc fetch [hardware\|firmware\|software\|all]` | system dashboard: a fetch with the Szmelc logo, or one section in detail |
+| `szmelc fetch [hardware\|firmware\|software\|all]` | system dashboard: a fetch with the logo of your OS, or one section in detail |
 | `szmelc tools [NAME]`, `tools repos`, `tools list` | package managers by kind, their repositories (multilib, chaotic-aur, SAUR, AUR via a helper, apt, dnf, flatpak…), system tools with versions |
 | `szmelc daemons [UNIT]`, `daemons start\|stop\|restart\|enable\|disable\|logs UNIT` | services and timers of Szmelc software (systemd system and `--user`; OpenRC, runit, launchd as far as they tell); `--all` for every unit |
 | `szmelc ps [PID]`, `ps kill [--force] PID...` | which Szmelc software runs where: CPU, memory, age, app; `--all`, `--sort cpu\|mem\|pid\|name\|age` |
@@ -46,12 +46,13 @@ Every command that changes something first prints the exact commands and asks. `
 
 ## The TUI
 
-`szmelc` on a terminal opens a TUI in two sections. **Szmelc**: *Apps* (install, update, switch, remove, with a detail panel), *Daemons* (start, stop, restart, enable, logs) and *Processes* (a task manager with sort, tree view and kill). **System**: *Dashboard* (logo, summary and live meters for CPU, memory, swap, disk and battery), *Hardware*, *Firmware* (BIOS/UEFI, boot mode, Secure Boot, TPM, microcode), *Software* (session, DE/WM, terminal, package counts, runtimes) and *Tools* (package managers, repositories, tools).
+`szmelc` on a terminal opens a TUI with two views; **F12** switches between them. The **Szmelc** view: *Apps* (install, update, switch, remove, with a detail panel), *Daemons* (start, stop, restart, enable, logs), *Processes* (a task manager with sort, tree view and kill) and *Tools* (package managers, repositories, tools). The **OS dashboard** has its own tabs, the real logo of your system and, by default, its official colours (os-release `ANSI_COLOR`, else a known colour per distribution): *Dashboard* (logo, summary and live meters for CPU, memory, swap, disk and battery), *Hardware*, *Firmware* (BIOS/UEFI, boot mode, Secure Boot, TPM, microcode), *Software* (session, DE/WM, terminal, package counts, runtimes) and *Monitor*: [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) panes with htop, the journal's warnings and a shell (your own layout: `~/.config/szmelc-core/monitor.json`, the JSON of `ultui run`; there only F12 and ctrl+left/right stay with Szmelc).
 
 | key | everywhere |
 |---|---|
+| `F12` | switch between the Szmelc view and the OS dashboard |
 | `F1`, `?` | help for the tab you are looking at |
-| `F2`, `,` | settings and control panel: theme, glyphs, colour, mouse, root command, action buttons, status |
+| `F2`, `,` | settings and control panel: theme, OS theme, glyphs, colour, truecolor, background, mouse, root command, action buttons, status |
 | `:`, `ctrl+p` | command palette; anything else typed there runs as a `szmelc` command line |
 | `tab`, `1`-`9`, `[` `]` | switch tabs and sections |
 | `F5`, `r` | refresh the tab |
@@ -71,7 +72,7 @@ Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.i
 
 ## Settings
 
-`~/.config/szmelc-core/config.json`, `szmelc config OPTION VALUE`, or live in the TUI under F2. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`; by default the first one found), `color` is `auto`, `always` or `never`, `theme` is `szmelc`, `mono`, `blood`, `amber`, `matrix` or `ice`, `glyphs` is `unicode`, `ascii` or `nerd` (icons for Nerd Fonts), `mouse` is `on` or `off` (off lets the terminal select text), and `accent`, `text`, `danger`, `silver`, `mark`, `muted`, `line` and `panel` override single colours of the theme. On Arch, `szmelc update` runs `pacman -Syy saur/NAME...`: it refreshes the databases and installs only the Szmelc packages, without upgrading the rest of the system.
+`~/.config/szmelc-core/config.json`, `szmelc config OPTION VALUE`, or live in the TUI under F2. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`; by default the first one found), `color` is `auto`, `always` or `never`, `theme` is `szmelc`, `mono`, `blood`, `amber`, `matrix` or `ice`, `glyphs` is `unicode`, `ascii` or `nerd` (icons for Nerd Fonts), `mouse` is `on` or `off` (off lets the terminal select text), `truecolor` is `auto`, `on` (24-bit colour) or `off` (256 colours), `background` is `on` (the TUI paints the theme background) or `off` (the terminal's own), `dash-theme` is `os` (the system's official colour, the default) or a theme for the OS dashboard, and `accent`, `text`, `danger`, `silver`, `mark`, `muted`, `line`, `panel` and `bg` override single colours of the theme. On Arch, `szmelc update` runs `pacman -Syy saur/NAME...`: it refreshes the databases and installs only the Szmelc packages, without upgrading the rest of the system.
 
 ## Work on it
 

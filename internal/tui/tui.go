@@ -243,12 +243,21 @@ func (m model) broadcast(msg tea.Msg) tea.Cmd {
 
 func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	if s == "ctrl+c" {
-		return m, tea.Quit
-	}
 	if s == "f12" {
 		m.over = nil
 		return m, m.toggle()
+	}
+	if e, ok := m.cur().(interface{ Embedded() bool }); ok && e.Embedded() && m.over == nil {
+		switch s {
+		case "ctrl+left":
+			return m, m.step(-1)
+		case "ctrl+right":
+			return m, m.step(1)
+		}
+		return m, m.cur().Update(k)
+	}
+	if s == "ctrl+c" {
+		return m, tea.Quit
 	}
 	if m.over != nil {
 		done, cmd := m.over.update(&m, k)

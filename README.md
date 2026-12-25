@@ -27,7 +27,7 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 
 | command | what it does |
 |---|---|
-| `szmelc` | opens a simple TUI; every action there runs one of the commands below |
+| `szmelc` | opens the TUI (below); every action there runs one of these commands |
 | `szmelc list [text]` | all Szmelc software |
 | `szmelc scan` | what is installed: `Local: [0.1.1] / Remote: [17.04.0]` |
 | `szmelc info NAME` | one app in detail |
@@ -36,9 +36,28 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
 | `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
 | `szmelc repo add saur` | adds the signed pacman repository |
+| `szmelc fetch [hardware\|firmware\|software\|all]` | system dashboard: a fetch with the Szmelc logo, or one section in detail |
+| `szmelc tools [NAME]`, `tools repos`, `tools list` | package managers by kind, their repositories (multilib, chaotic-aur, SAUR, AUR via a helper, apt, dnf, flatpak…), system tools with versions |
+| `szmelc daemons [UNIT]`, `daemons start\|stop\|restart\|enable\|disable\|logs UNIT` | services and timers of Szmelc software (systemd system and `--user`; OpenRC, runit, launchd as far as they tell); `--all` for every unit |
+| `szmelc ps [PID]`, `ps kill [--force] PID...` | which Szmelc software runs where: CPU, memory, age, app; `--all`, `--sort cpu\|mem\|pid\|name\|age` |
 | `szmelc config`, `shell`, `completion` | settings, shell extras (sh, fish, PowerShell), completions |
 
 Every command that changes something first prints the exact commands and asks. `--dry-run` only prints, `--yes` does not ask, `--json` is for scripts.
+
+## The TUI
+
+`szmelc` on a terminal opens a TUI in two sections. **Szmelc**: *Apps* (install, update, switch, remove, with a detail panel), *Daemons* (start, stop, restart, enable, logs) and *Processes* (a task manager with sort, tree view and kill). **System**: *Dashboard* (logo, summary and live meters for CPU, memory, swap, disk and battery), *Hardware*, *Firmware* (BIOS/UEFI, boot mode, Secure Boot, TPM, microcode), *Software* (session, DE/WM, terminal, package counts, runtimes) and *Tools* (package managers, repositories, tools).
+
+| key | everywhere |
+|---|---|
+| `F1`, `?` | help for the tab you are looking at |
+| `F2`, `,` | settings and control panel: theme, glyphs, colour, mouse, root command, action buttons, status |
+| `:`, `ctrl+p` | command palette; anything else typed there runs as a `szmelc` command line |
+| `tab`, `1`-`9`, `[` `]` | switch tabs and sections |
+| `F5`, `r` | refresh the tab |
+| `q` | quit |
+
+The mouse works everywhere: sections, tabs, the keys in the bottom line, F2 buttons, list rows (click again for details) and the wheel. Every action that changes something leaves the TUI, runs the matching command, shows it and asks first, exactly like the CLI.
 
 ## How it decides
 
@@ -52,7 +71,7 @@ Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.i
 
 ## Settings
 
-`~/.config/szmelc-core/config.json`, or `szmelc config OPTION VALUE`. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`), `color` is `auto`, `always` or `never`, and `accent`, `text`, `danger`, `silver`, `mark` and `muted` are the colours.
+`~/.config/szmelc-core/config.json`, `szmelc config OPTION VALUE`, or live in the TUI under F2. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`; by default the first one found), `color` is `auto`, `always` or `never`, `theme` is `szmelc`, `mono`, `blood`, `amber`, `matrix` or `ice`, `glyphs` is `unicode`, `ascii` or `nerd` (icons for Nerd Fonts), `mouse` is `on` or `off` (off lets the terminal select text), and `accent`, `text`, `danger`, `silver`, `mark`, `muted`, `line` and `panel` override single colours of the theme. On Arch, `szmelc update` runs `pacman -Syyu`: a forced database refresh, then the upgrade.
 
 ## Work on it
 

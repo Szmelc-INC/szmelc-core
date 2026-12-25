@@ -57,7 +57,7 @@ func NewRoot(a *App) *cobra.Command {
 			if a.NoColor {
 				mode = "never"
 			}
-			ui.Setup(mode, cfg.Theme, cfg.Palette, a.Out)
+			ui.Setup(mode, cfg.Truecolor, cfg.Theme, cfg.Palette, a.Out)
 			ui.UseGlyphs(cfg.Glyphs)
 			if cfg.Elevate != "" && os.Getenv("SZMELC_ELEVATE") == "" {
 				os.Setenv("SZMELC_ELEVATE", cfg.Elevate)

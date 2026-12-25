@@ -24,6 +24,8 @@ var settingsItems = []setting{
 	{opt: "theme", label: "Theme", desc: "colours of the CLI and TUI"},
 	{opt: "glyphs", label: "Glyphs", desc: "unicode, plain ascii, or icons for Nerd Fonts"},
 	{opt: "color", label: "Colour", desc: "auto follows the terminal and NO_COLOR"},
+	{opt: "truecolor", label: "Truecolor", desc: "24-bit colour; off falls back to 256 colours, auto asks the terminal"},
+	{opt: "background", label: "Background", desc: "paint the theme background; off keeps the terminal's own"},
 	{opt: "mouse", label: "Mouse", desc: "clicks and wheel in the TUI"},
 	{opt: "elevate", label: "Root by", desc: "command used to become root; auto picks the first found"},
 	{label: "Update everything", args: []string{"update"}, desc: "szmelc update"},
@@ -41,7 +43,7 @@ func newSettings() *settingsView { return &settingsView{} }
 // values lists what an option can be; "" stands for the default.
 func values(opt string) []string {
 	v := cli.Choices(opt)
-	if opt == "elevate" || opt == "color" {
+	if opt == "elevate" || opt == "color" || opt == "truecolor" {
 		return append([]string{""}, slices.DeleteFunc(slices.Clone(v), func(s string) bool { return s == "auto" })...)
 	}
 	return v
@@ -56,7 +58,7 @@ func shown(opt, v string) string {
 		return ui.Themes[0].Name
 	case "glyphs":
 		return ui.GlyphSets[0].Name
-	case "mouse":
+	case "mouse", "background":
 		return "on"
 	}
 	return "auto"
@@ -82,8 +84,10 @@ func apply(m *model, it setting, next string) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	switch it.opt {
-	case "theme", "color":
-		ui.Setup(a.Option("color"), a.Option("theme"), a.Palette(), os.Stdout)
+	case "theme", "color", "truecolor":
+		ui.Setup(a.Option("color"), a.Option("truecolor"), a.Option("theme"), a.Palette(), os.Stdout)
+	case "background":
+		m.bg = next != "off"
 	case "glyphs":
 		ui.UseGlyphs(next)
 	case "mouse":

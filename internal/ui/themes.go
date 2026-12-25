@@ -16,12 +16,12 @@ type Theme struct {
 
 // Themes lists the built-in themes, the default first.
 var Themes = []Theme{
-	{"szmelc", "teal on graphite, the house colours", Palette{Accent: "#105c5c", Text: "#1f8a8a", Danger: "#b83a3a", Silver: "#c0c0c0", Mark: "#7fffd4", Muted: "#7a7a7a", Line: "#262626", Panel: "#131313"}},
-	{"mono", "greys only, for screenshots and tired eyes", Palette{Accent: "#3a3a3a", Text: "#e0e0e0", Danger: "#b83a3a", Silver: "#a8a8a8", Mark: "#ffffff", Muted: "#6a6a6a", Line: "#2a2a2a", Panel: "#121212"}},
-	{"blood", "Szmelc danger red", Palette{Accent: "#750f0f", Text: "#d04545", Danger: "#ff6a6a", Silver: "#c8b8b8", Mark: "#ffb3b3", Muted: "#806a6a", Line: "#2c1a1a", Panel: "#140b0b"}},
-	{"amber", "old phosphor terminal", Palette{Accent: "#6b4a00", Text: "#ffb000", Danger: "#ff5f3a", Silver: "#e6cc99", Mark: "#ffd36b", Muted: "#8a7350", Line: "#2a2416", Panel: "#120f08"}},
-	{"matrix", "green rain", Palette{Accent: "#0d4d1f", Text: "#33dd66", Danger: "#ff4545", Silver: "#b4e0bc", Mark: "#a0ffb4", Muted: "#4f7a5a", Line: "#13261a", Panel: "#08120b"}},
-	{"ice", "steel blue", Palette{Accent: "#0f3d5c", Text: "#4fb3e8", Danger: "#e05a5a", Silver: "#c8d8e8", Mark: "#bfefff", Muted: "#6a7f8f", Line: "#1a2633", Panel: "#0b1117"}},
+	{"szmelc", "teal on graphite, the house colours", Palette{Accent: "#105c5c", Text: "#1f8a8a", Danger: "#b83a3a", Silver: "#c0c0c0", Mark: "#7fffd4", Muted: "#7a7a7a", Line: "#262626", Panel: "#131313", Bg: "#0b0b0b"}},
+	{"mono", "greys only, for screenshots and tired eyes", Palette{Accent: "#3a3a3a", Text: "#e0e0e0", Danger: "#b83a3a", Silver: "#a8a8a8", Mark: "#ffffff", Muted: "#6a6a6a", Line: "#2a2a2a", Panel: "#121212", Bg: "#0a0a0a"}},
+	{"blood", "Szmelc danger red", Palette{Accent: "#750f0f", Text: "#d04545", Danger: "#ff6a6a", Silver: "#c8b8b8", Mark: "#ffb3b3", Muted: "#806a6a", Line: "#2c1a1a", Panel: "#140b0b", Bg: "#0c0606"}},
+	{"amber", "old phosphor terminal", Palette{Accent: "#6b4a00", Text: "#ffb000", Danger: "#ff5f3a", Silver: "#e6cc99", Mark: "#ffd36b", Muted: "#8a7350", Line: "#2a2416", Panel: "#120f08", Bg: "#0a0805"}},
+	{"matrix", "green rain", Palette{Accent: "#0d4d1f", Text: "#33dd66", Danger: "#ff4545", Silver: "#b4e0bc", Mark: "#a0ffb4", Muted: "#4f7a5a", Line: "#13261a", Panel: "#08120b", Bg: "#040a06"}},
+	{"ice", "steel blue", Palette{Accent: "#0f3d5c", Text: "#4fb3e8", Danger: "#e05a5a", Silver: "#c8d8e8", Mark: "#bfefff", Muted: "#6a7f8f", Line: "#1a2633", Panel: "#0b1117", Bg: "#06090d"}},
 }
 
 // ThemeNamed returns the theme with that name, or the default.

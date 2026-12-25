@@ -1,0 +1,17 @@
+Id=wrapi.service
+Triggers=
+FragmentPath=/home/u/.config/systemd/user/wrapi.service
+UnitFileState=enabled
+ExecStart={ path=/home/u/.local/bin/wrapi ; argv[]=/home/u/.local/bin/wrapi serve ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+
+Id=claude-budget-watch.timer
+Triggers=claude-budget-watch.service
+FragmentPath=/home/u/.config/systemd/user/claude-budget-watch.timer
+NextElapseUSecRealtime=Fri 2026-12-25 17:30:00 CET
+
+Id=helper.timer
+Triggers=helper.service
+NextElapseUSecRealtime=
+
+Id=helper.service
+ExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -u /opt/x/termo --daemon ; ignore_errors=no }

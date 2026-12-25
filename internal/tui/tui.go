@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -39,13 +40,18 @@ type overlayView interface {
 	view(m *model, w, h int, z *zones) string
 }
 
-// The two views F12 switches between.
+// The views, one per function key (F9 to F12), each with its own tabs.
 const (
-	modeSzmelc = iota // Szmelc software, daemons, processes, tools
-	modeOS            // the dashboard of the operating system
+	vSzmelc   = iota // F9: Szmelc software, daemons, processes
+	vTools           // F10: package managers, repositories, tools
+	vMonitors        // F11: ULTIMATE TUI layouts
+	vOS              // F12: the dashboard of the operating system
 )
 
-// view is the tab carousel of one mode.
+// viewKeys are the keys of the views, in order.
+var viewKeys = []string{"f9", "f10", "f11", "f12"}
+
+// view is the tab carousel of one view.
 type view struct {
 	sections []Section
 	sec      int
@@ -54,11 +60,12 @@ type view struct {
 
 type model struct {
 	env      *Env
-	sections []Section // of the current mode
+	sections []Section // of the current view
 	sec      int
-	tab      []int // selected tab per section
-	mode     int
-	other    view // the carousel of the mode not shown
+	tab      []int   // selected tab per section
+	mode     int     // the current view
+	views    []view  // every view; the current one is stale while shown
+	ex       *expert // F2 F2: debug helpers and jokes, shared by the copies
 	os       sysinfo.OS
 	w, h     int
 	over     overlayView
@@ -98,24 +105,32 @@ func newModel(env *Env) model {
 		host = user + "@" + host
 	}
 	m := model{env: env, w: 80, h: 24, z: &zones{}, host: host, mouse: env.App.Option("mouse") != "off",
-		bg: env.App.Option("background") != "off"}
+		bg: env.App.Option("background") != "off", ex: &expert{since: time.Now()}}
 	m.os = sysinfo.Identify()
-	m.sections = []Section{
-		{ID: "szmelc", Title: "Szmelc", Tabs: []Tab{newAppsTab(env), newDaemonsTab(env), newProcsTab(env)}},
-		{ID: "tools", Title: "Tools", Tabs: []Tab{newToolsTab(env)}},
+	sys := newSystemTabs(env)
+	one := func(id, title string, tabs ...Tab) view {
+		return view{sections: []Section{{ID: id, Title: title, Tabs: tabs}}, tab: []int{0}}
 	}
-	m.tab = make([]int, len(m.sections))
-	m.other = view{sections: []Section{{ID: "system", Title: "System", Tabs: newSystemTabs(env)}}, tab: []int{0}}
+	m.views = []view{
+		one("szmelc", "Szmelc", newAppsTab(env), newDaemonsTab(env), newProcsTab(env)),
+		one("tools", "Tools", newToolsTab(env)),
+		one("monitors", "Monitors", newMonitorTabs(sys[0])...),
+		one("system", "OS", sys...),
+	}
+	m.sections, m.sec, m.tab = m.views[0].sections, 0, m.views[0].tab
 	return m
 }
 
-// toggle is F12: it swaps the Szmelc and the OS carousels and their colours.
-func (m *model) toggle() tea.Cmd {
+// switchView shows view i (F9 to F12) with the tab it had last, in its colours.
+func (m *model) switchView(i int) tea.Cmd {
+	i = (i%len(m.views) + len(m.views)) % len(m.views)
+	if i == m.mode {
+		return nil
+	}
 	off := m.cur().SetActive(false)
-	cur := view{m.sections, m.sec, m.tab}
-	m.sections, m.sec, m.tab = m.other.sections, m.other.sec, m.other.tab
-	m.other = cur
-	m.mode ^= 1
+	m.views[m.mode] = view{m.sections, m.sec, m.tab}
+	m.mode = i
+	m.sections, m.sec, m.tab = m.views[i].sections, m.views[i].sec, m.views[i].tab
 	m.applyTheme()
 	return tea.Batch(off, m.cur().SetActive(true))
 }
@@ -124,7 +139,11 @@ func (m *model) toggle() tea.Cmd {
 // view; in the OS view dash-theme, by default the system's official colour.
 func (m *model) applyTheme() {
 	a := m.env.App
-	if m.mode == modeOS {
+	if m.ex != nil && m.ex.faraon {
+		ui.Use(ui.Brand("#d4af37"))
+		return
+	}
+	if m.mode == vOS {
 		switch t := a.Option("dash-theme"); {
 		case t != "" && t != "os":
 			ui.Apply(t, ui.Palette{})
@@ -137,12 +156,20 @@ func (m *model) applyTheme() {
 	ui.Apply(a.Option("theme"), a.Palette())
 }
 
-// everySection lists the sections of both modes, the current one first.
-func (m model) everySection() []Section { return append(slices.Clone(m.sections), m.other.sections...) }
+// everySection lists the sections of every view, the current one first.
+func (m model) everySection() []Section {
+	all := slices.Clone(m.sections)
+	for i, v := range m.views {
+		if i != m.mode {
+			all = append(all, v.sections...)
+		}
+	}
+	return all
+}
 
 func (m model) cur() Tab { return m.sections[m.sec].Tabs[m.tab[m.sec]] }
 
-// all is every tab of both modes: they all get the messages, so collections
+// all is every tab of every view: they all get the messages, so collections
 // that finish while their mode is hidden are not lost.
 func (m model) all() []Tab {
 	var t []Tab
@@ -190,9 +217,11 @@ func (m *model) step(d int) tea.Cmd {
 // goTab switches to the section or tab with that id, in either mode.
 func (m *model) goTab(id string) tea.Cmd {
 	if !m.has(id) {
-		for _, sec := range m.other.sections {
-			if sec.ID == id || slices.ContainsFunc(sec.Tabs, func(t Tab) bool { return t.ID() == id }) {
-				return tea.Batch(m.toggle(), m.goTab(id))
+		for i, v := range m.views {
+			for _, sec := range v.sections {
+				if i != m.mode && (sec.ID == id || slices.ContainsFunc(sec.Tabs, func(t Tab) bool { return t.ID() == id })) {
+					return tea.Batch(m.switchView(i), m.goTab(id))
+				}
 			}
 		}
 		return nil
@@ -221,7 +250,14 @@ func (m model) has(id string) bool {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.ex.note(msg)
 	switch msg := msg.(type) {
+	case expertTick:
+		m.ex.hue, m.ex.walkX = m.ex.hue+12, m.ex.walkX+1
+		if m.ex.animated() {
+			return m, expertTickCmd()
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case flashMsg:
@@ -250,9 +286,18 @@ func (m model) broadcast(msg tea.Msg) tea.Cmd {
 
 func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	if s == "f12" {
+	if m.ex.key(s) {
+		m.ex.faraon = !m.ex.faraon
+		if m.ex.faraon {
+			ui.Use(ui.Brand("#d4af37"))
+			return m, Flash("Faraon Sernik znowu rozpierdala szmelc "+cli.Version+", nowość: tryb Faraona! (↑↑↓↓←→←→ b a again to leave)", false)
+		}
+		m.applyTheme()
+		return m, Flash("Faraon wraca do piramidy.", false)
+	}
+	if i := slices.Index(viewKeys, s); i >= 0 {
 		m.over = nil
-		return m, m.toggle()
+		return m, m.switchView(i)
 	}
 	if e, ok := m.cur().(interface{ Embedded() bool }); ok && e.Embedded() && m.over == nil {
 		switch s {
@@ -295,11 +340,9 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		return m, m.step(-1)
 	case "]", "ctrl+right", "f3":
-		n := (m.sec + 1) % len(m.sections)
-		return m, m.switchTo(n, m.tab[n])
+		return m, m.switchView(m.mode + 1)
 	case "[", "ctrl+left":
-		p := (m.sec - 1 + len(m.sections)) % len(m.sections)
-		return m, m.switchTo(p, m.tab[p])
+		return m, m.switchView(m.mode - 1)
 	case "f5":
 		return m, t.Update(keyMsg("r"))
 	}
@@ -349,35 +392,35 @@ func (m model) zone(id string) (tea.Model, tea.Cmd) {
 
 // globalKeys are the keycaps on the right of the header.
 func (m model) globalKeys() [][2]string {
-	f12 := "F12 OS"
-	if m.mode == modeOS {
-		f12 = "F12 Szmelc"
-	}
-	return [][2]string{{"f12", f12}, {"f1", "F1 help"}, {"f2", "F2 settings"}, {":", ": commands"}}
+	return [][2]string{{"f1", "F1 help"}, {"f2", "F2 settings"}, {":", ": commands"}}
 }
 
 func (m model) View() string {
+	start := time.Now()
+	defer func() { m.ex.frame = time.Since(start) }()
 	m.z.list = m.z.list[:0]
 	w := m.w
 	var b strings.Builder
 
 	// Line 0: logo, sections, global keys.
 	name, ver := "SZMELC CORE", ui.Muted.Render(cli.Version)
-	if m.mode == modeOS {
+	if m.mode == vOS {
 		name, ver = strings.ToUpper(or(m.os.Name, "System")), ui.Muted.Render("dashboard")
 	}
-	logo := " " + ui.Gradient("▓▒░ "+name, ui.Current.Mark, ui.Current.Accent) + " " + ver + " "
+	name = m.ex.decorate(name)
+	from, to := m.ex.logoColours()
+	logo := " " + ui.Gradient("▓▒░ "+name, from, to) + " " + ver + " "
 	if ui.G.Name == "ascii" {
 		logo = " " + ui.Bold.Inherit(ui.Accent).Render(name) + " " + ver + " "
 	}
 	x, line := lipgloss.Width(logo), logo
-	for i, s := range m.sections {
-		st := ui.TabOff
-		if i == m.sec {
+	for i, v := range m.views {
+		st, sec := ui.TabOff, v.sections[0]
+		if i == m.mode {
 			st = ui.TabOn
 		}
-		seg := st.Render(ui.Icon(s.ID) + strings.ToUpper(s.Title))
-		x = m.z.add(x, 0, seg, "sec:"+strconv.Itoa(i)) + 1
+		seg := st.Render(strings.ToUpper(viewKeys[i]) + " " + ui.Icon(sec.ID) + strings.ToUpper(sec.Title))
+		x = m.z.add(x, 0, seg, "key:"+viewKeys[i]) + 1
 		line += seg + " "
 	}
 	right, keys := "", m.globalKeys()
@@ -389,7 +432,12 @@ func (m model) View() string {
 		for _, k := range keys {
 			rx = m.z.add(rx, 0, ui.Key.Render(k[1]), "key:"+k[0]) + 1
 		}
-		line += strings.Repeat(" ", gap) + right
+		fill := strings.Repeat(" ", gap)
+		if m.ex.walk && gap > 6 {
+			p := m.ex.walkX % (gap - 4)
+			fill = strings.Repeat(" ", p) + ui.Accent.Render(walker[m.ex.walkX%2]) + strings.Repeat(" ", gap-p-3)
+		}
+		line += fill + right
 	}
 	b.WriteString(line + "\n")
 
@@ -430,6 +478,9 @@ func (m model) View() string {
 		if m.danger {
 			st = ui.Danger
 		}
+	}
+	if extra := m.ex.status(); extra != "" {
+		status += "  ·  " + extra
 	}
 	b.WriteString(ui.Panel.Render(pad(" "+st.Render(ansi.Strip(status)), w)) + "\n")
 	x, line = 1, " "

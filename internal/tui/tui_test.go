@@ -57,9 +57,9 @@ func TestMouseSwitchesTabsAndSections(t *testing.T) {
 	if m.cur().ID() != "daemons" {
 		t.Fatalf("tab click: on %s", m.cur().ID())
 	}
-	m = clickOn(t, m, "sec:1")
-	if m.sec != 1 {
-		t.Fatalf("section click: section %d", m.sec)
+	m = clickOn(t, m, "key:f12")
+	if m.mode != vOS {
+		t.Fatalf("F12 chip click: view %d", m.mode)
 	}
 	m = clickOn(t, m, "key:f2")
 	if _, ok := m.over.(*settingsView); !ok {
@@ -72,8 +72,8 @@ func TestKeys(t *testing.T) {
 	if m = press(m, "tab"); m.cur().ID() != "daemons" {
 		t.Fatalf("tab: %s", m.cur().ID())
 	}
-	if m = press(m, "]"); m.sec != 1 {
-		t.Fatal("] did not switch the section")
+	if m = press(m, "]"); m.mode != vTools {
+		t.Fatal("] did not switch the view")
 	}
 	if m = press(m, "f1"); m.over == nil {
 		t.Fatal("F1 did not open help")
@@ -131,19 +131,22 @@ func TestSnapshot(t *testing.T) {
 	os.WriteFile(out, []byte(b.String()), 0o644)
 }
 
-func TestF12Toggle(t *testing.T) {
+func TestViews(t *testing.T) {
 	m := newModel(&Env{App: &cli.App{}})
-	if m.mode != modeSzmelc || m.has("dashboard") || !m.has("apps") {
-		t.Fatal("the Szmelc view must not carry the dashboard tabs")
+	if m.mode != vSzmelc || m.has("dashboard") || m.has("tools") || !m.has("apps") {
+		t.Fatal("F9 Szmelc must carry only the Szmelc tabs")
 	}
 	n := len(m.all())
-	m.toggle()
-	if m.mode != modeOS || !m.has("dashboard") || m.has("apps") || len(m.all()) != n {
-		t.Fatalf("after F12: mode %d, tabs %d of %d", m.mode, len(m.all()), n)
+	for i, want := range []string{"apps", "tools", "monitor", "dashboard"} {
+		mm, _ := m.key(keyMsg(viewKeys[i]))
+		m = mm.(model)
+		if m.mode != i || m.cur().ID() != want || len(m.all()) != n {
+			t.Fatalf("%s: view %d tab %s (%d of %d tabs)", viewKeys[i], m.mode, m.cur().ID(), len(m.all()), n)
+		}
 	}
 	m.goTab("apps")
-	if m.mode != modeSzmelc || m.cur().ID() != "apps" {
-		t.Errorf("goTab across modes: mode %d tab %s", m.mode, m.cur().ID())
+	if m.mode != vSzmelc || m.cur().ID() != "apps" {
+		t.Errorf("goTab across views: view %d tab %s", m.mode, m.cur().ID())
 	}
 }
 
@@ -155,21 +158,21 @@ func TestMonitorEmbedsUltui(t *testing.T) {
 		[]byte(`{"name":"t","layout":{"pane":{"type":"text","content":"hello monitor"}}}`), 0o644)
 	m := newModel(&Env{App: &cli.App{}})
 	m.goTab("monitor")
-	if m.mode != modeOS || m.cur().ID() != "monitor" {
+	if m.mode != vMonitors || m.cur().ID() != "monitor" {
 		t.Fatalf("goTab monitor: mode %d tab %s", m.mode, m.cur().ID())
 	}
 	if v := m.cur().View(60, 10); !strings.Contains(v, "hello monitor") {
 		t.Errorf("monitor view:\n%s", v)
 	}
-	// Tab goes to the layout; ctrl+left leaves for the previous dashboard tab.
+	// Tab goes to the layout; ctrl+left leaves for the previous monitor.
 	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyTab})
 	m = mm.(model)
 	if m.cur().ID() != "monitor" {
 		t.Fatalf("tab left the monitor: %s", m.cur().ID())
 	}
 	mm, _ = m.key(tea.KeyMsg{Type: tea.KeyCtrlLeft})
-	if id := mm.(model).cur().ID(); id != "software" {
-		t.Errorf("ctrl+left: %s, want software", id)
+	if id := mm.(model).cur().ID(); id == "monitor" {
+		t.Errorf("ctrl+left stayed on %s", id)
 	}
 }
 
@@ -190,5 +193,28 @@ func TestMonitorGoPanes(t *testing.T) {
 	}
 	if strings.Contains(v, "Monitor:") {
 		t.Errorf("layout did not load:\n%s", v)
+	}
+}
+
+func TestExpertMode(t *testing.T) {
+	m := testModel(t, 120, 30)
+	m = press(m, "f2")
+	if _, ok := m.over.(*settingsView); !ok {
+		t.Fatalf("F2: %T", m.over)
+	}
+	m = press(m, "f2")
+	if _, ok := m.over.(*expertView); !ok {
+		t.Fatalf("F2 F2: %T", m.over)
+	}
+	m = press(m, "enter") // Frame stats on
+	if !m.ex.frames || !strings.Contains(ansi.Strip(m.View()), "msg/s") {
+		t.Error("frame stats not shown")
+	}
+	m = press(m, "esc")
+	for _, k := range konamiCode {
+		m = press(m, k)
+	}
+	if !m.ex.faraon {
+		t.Error("Konami code did not start Faraon mode")
 	}
 }

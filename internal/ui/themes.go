@@ -57,13 +57,13 @@ type Glyphs struct {
 var GlyphSets = []Glyphs{
 	{Name: "unicode", Installed: "✓", Update: "↑", Off: "○", Available: "·", Pointer: "▸", Bullet: "•", Dot: "●", Sep: "│",
 		Full: "█", Empty: "░", Running: "●", Stopped: "○", Failed: "✗",
-		Icons: map[string]string{"apps": "◆", "daemons": "⚙", "processes": "≡", "system": "▣", "dashboard": "◈", "hardware": "▦", "firmware": "◫", "software": "◩", "tools": "⚒", "monitor": "▤", "szmelc": "◆"}},
+		Icons: map[string]string{"apps": "◆", "daemons": "⚙", "processes": "≡", "system": "▣", "dashboard": "◈", "hardware": "▦", "firmware": "◫", "software": "◩", "tools": "⚒", "monitor": "▤", "monitors": "▤", "szmelc": "◆"}},
 	{Name: "ascii", Installed: "+", Update: "^", Off: "o", Available: ".", Pointer: ">", Bullet: "*", Dot: "*", Sep: "|",
 		Full: "#", Empty: "-", Running: "*", Stopped: "o", Failed: "x",
 		Icons: map[string]string{}},
 	{Name: "nerd", Installed: "\uf00c", Update: "\uf062", Off: "\uf204", Available: "\uf10c", Pointer: "\uf0da", Bullet: "\uf111", Dot: "\uf111", Sep: "│",
 		Full: "█", Empty: "░", Running: "\uf111", Stopped: "\uf10c", Failed: "\uf00d",
-		Icons: map[string]string{"apps": "\uf1b2", "daemons": "\uf085", "processes": "\uf0ae", "system": "\uf108", "dashboard": "\uf0e4", "hardware": "\uf2db", "firmware": "\uf2c2", "software": "\uf121", "tools": "\uf0ad", "monitor": "\uf080", "szmelc": "\uf1b2"}},
+		Icons: map[string]string{"apps": "\uf1b2", "daemons": "\uf085", "processes": "\uf0ae", "system": "\uf108", "dashboard": "\uf0e4", "hardware": "\uf2db", "firmware": "\uf2c2", "software": "\uf121", "tools": "\uf0ad", "monitor": "\uf080", "monitors": "\uf080", "szmelc": "\uf1b2"}},
 }
 
 // G is the glyph set in use.

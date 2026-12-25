@@ -28,7 +28,7 @@ func newSystemTabs(env *Env) []Tab {
 		paneTabs[t.ID()] = t
 	}
 	registerPanes()
-	return append(tabs, &monitorTab{live: tabs[0]})
+	return tabs
 }
 
 type (

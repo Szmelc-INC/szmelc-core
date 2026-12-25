@@ -18,13 +18,17 @@ import (
 // keeps it current, the section tabs only draw it.
 func newSystemTabs(env *Env) []Tab {
 	st := &sysState{env: env, cpu: -1, os: sysinfo.Identify()}
-	return []Tab{
+	tabs := []Tab{
 		&dashTab{st: st},
 		&sysTab{st: st, id: "hardware", title: "Hardware"},
 		&sysTab{st: st, id: "firmware", title: "Firmware"},
 		&sysTab{st: st, id: "software", title: "Software"},
-		&monitorTab{},
 	}
+	for _, t := range tabs {
+		paneTabs[t.ID()] = t
+	}
+	registerPanes()
+	return append(tabs, &monitorTab{live: tabs[0]})
 }
 
 type (

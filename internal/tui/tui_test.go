@@ -172,3 +172,23 @@ func TestMonitorEmbedsUltui(t *testing.T) {
 		t.Errorf("ctrl+left: %s, want software", id)
 	}
 }
+
+func TestMonitorGoPanes(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	os.MkdirAll(filepath.Join(dir, "szmelc-core"), 0o755)
+	os.WriteFile(filepath.Join(dir, "szmelc-core", "monitor.json"), []byte(`{"name":"t","layout":{"direction":"row","children":[
+		{"size":"50%","pane":{"type":"szmelc-dashboard","title":" dash pane"}},
+		{"size":"*","pane":{"type":"szmelc-hardware","title":" hw pane"}}]}}`), 0o644)
+	m := newModel(&Env{App: &cli.App{}})
+	m.goTab("monitor")
+	v := m.cur().View(100, 20)
+	for _, want := range []string{"dash pane", "hw pane"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("monitor view lacks %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "Monitor:") {
+		t.Errorf("layout did not load:\n%s", v)
+	}
+}

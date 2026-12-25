@@ -2,9 +2,11 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -13,16 +15,19 @@ import (
 	"github.com/Szmelc-INC/szmelc-core/internal/ui"
 )
 
-// monitorLayout is the default ULTIMATE TUI layout of the Monitor tab: a
-// process viewer, the journal's warnings and a shell. monitor.json in the
-// szmelc-core config directory replaces it (same format as `ultui run`).
+// monitorLayout is the default ULTIMATE TUI layout of the Monitor tab: the
+// Szmelc dashboard as a pane, a process viewer, the journal's warnings and a
+// shell. monitor.json in the szmelc-core config directory replaces it (same
+// format as `ultui run`; the pane types szmelc-dashboard, szmelc-hardware,
+// szmelc-firmware and szmelc-software are the dashboard tabs).
 const monitorLayout = `{
   "name": "szmelc-monitor",
   "layout": {"direction": "row", "children": [
-    {"size": "55%", "pane": {"type": "shell", "title": " processes",
-      "command": "for p in htop btop top; do command -v $p >/dev/null && exec $p; done"}},
+    {"size": "45%", "pane": {"type": "szmelc-dashboard", "title": " dashboard"}},
     {"size": "*", "direction": "column", "children": [
-      {"size": "55%", "pane": {"type": "shell", "title": " warnings",
+      {"size": "50%", "pane": {"type": "shell", "title": " processes",
+        "command": "for p in htop btop top; do command -v $p >/dev/null && exec $p; done"}},
+      {"size": "25%", "pane": {"type": "shell", "title": " warnings",
         "command": "command -v journalctl >/dev/null && exec journalctl -f -n 40 -p warning -o short --no-hostname || exec dmesg -w"}},
       {"size": "*", "pane": {"type": "shell", "title": " shell", "command": "exec ${SHELL:-sh}"}}
     ]}
@@ -30,7 +35,47 @@ const monitorLayout = `{
 }`
 
 // monitorLayoutWindows has no journal and no top.
-const monitorLayoutWindows = `{"name": "szmelc-monitor", "layout": {"pane": {"type": "shell", "title": " shell", "command": "powershell"}}}`
+const monitorLayoutWindows = `{"name": "szmelc-monitor", "layout": {"direction": "row", "children": [
+  {"size": "50%", "pane": {"type": "szmelc-dashboard", "title": " dashboard"}},
+  {"size": "*", "pane": {"type": "shell", "title": " shell", "command": "powershell"}}]}}`
+
+// paneTabs are the tabs the szmelc-* pane kinds draw: the system tabs of the
+// newest model (there is one TUI per process).
+var (
+	paneTabs     = map[string]Tab{}
+	registerOnce sync.Once
+)
+
+// registerPanes makes the dashboard tabs ULTIMATE TUI pane kinds.
+func registerPanes() {
+	registerOnce.Do(func() {
+		for _, id := range []string{"dashboard", "hardware", "firmware", "software"} {
+			ultui.Register("szmelc-"+id, func(ultui.Pane) (ultui.Widget, error) {
+				t, ok := paneTabs[id]
+				if !ok {
+					return nil, fmt.Errorf("szmelc-%s: no such tab", id)
+				}
+				return &tabPane{t}, nil
+			})
+		}
+	})
+}
+
+// tabPane draws a tab inside a pane. The tab keeps getting its data from
+// the TUI's own messages; the pane only passes it keys and the mouse.
+type tabPane struct{ t Tab }
+
+func (p *tabPane) Init() tea.Cmd { return nil }
+
+func (p *tabPane) Update(msg tea.Msg) tea.Cmd {
+	switch msg.(type) {
+	case tea.KeyMsg, tea.MouseMsg:
+		return p.t.Update(msg)
+	}
+	return nil
+}
+
+func (p *tabPane) View(w, h int) string { return p.t.View(w, h) }
 
 // monitorPath is the user's layout for the Monitor tab.
 func monitorPath() string {
@@ -45,6 +90,7 @@ func monitorPath() string {
 // takes every key but F12 (leave the dashboard) and ctrl+left/right (other
 // tabs); a quit confirmed inside it ends the TUI.
 type monitorTab struct {
+	live   Tab // the dashboard: its meters run while the Monitor is shown
 	m      *ultui.Model
 	err    error
 	source string
@@ -65,8 +111,12 @@ func (t *monitorTab) Embedded() bool { return t.Capturing() }
 
 func (t *monitorTab) SetActive(on bool) tea.Cmd {
 	t.active = on
+	var live tea.Cmd
+	if t.live != nil {
+		live = t.live.SetActive(on)
+	}
 	if !on || t.m != nil || t.err != nil {
-		return nil
+		return live
 	}
 	layout, src := []byte(monitorLayout), "built-in layout"
 	if runtime.GOOS == "windows" {
@@ -81,9 +131,9 @@ func (t *monitorTab) SetActive(on bool) tea.Cmd {
 	t.source = src
 	t.m, t.err = ultui.New(layout)
 	if t.err != nil {
-		return nil
+		return live
 	}
-	return t.m.Init()
+	return tea.Batch(live, t.m.Init())
 }
 
 func (t *monitorTab) Update(msg tea.Msg) tea.Cmd {
@@ -140,14 +190,15 @@ func (t *monitorTab) Keys() []Hint {
 func (t *monitorTab) Help() string {
 	return `# Monitor
 
-Panes of [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) inside the dashboard: a process viewer
-(htop, btop or top), the journal's warnings and a shell.
+Panes of [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) inside the dashboard: the dashboard
+itself, a process viewer (htop, btop or top), the journal's warnings and a shell.
 
 While it is shown it gets every key except **F12** (back to the Szmelc view) and **ctrl+left/right**
 (the other dashboard tabs). Arrows move between panes, **Enter** locks one so it gets the keys,
 **Esc** releases it; **F1** inside shows ULTIMATE TUI's own help. Ctrl+C in a locked pane stops its
 program; outside it asks to quit.
 
-Your own layout: ` + "`" + `~/.config/szmelc-core/monitor.json` + "`" + `, the same JSON as ` + "`ultui run`" + `.
+Your own layout: ` + "`" + `~/.config/szmelc-core/monitor.json` + "`" + `, the same JSON as ` + "`ultui run`" + `; the
+pane types ` + "`szmelc-dashboard`, `szmelc-hardware`, `szmelc-firmware` and `szmelc-software`" + ` are the dashboard tabs.
 `
 }

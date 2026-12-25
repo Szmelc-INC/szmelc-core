@@ -2,7 +2,7 @@
   "schema": 1,
   "apps": [
     {"name": "ada-agent", "repo": "Szmelc-INC/Assertion-Driven-Architecture", "desc": "Assertion-driven main loop for LLM agents", "module": "github.com/serainox420/assertion-driven-architecture", "build": {"type": "go", "out": {"ada": "./cmd/adax", "ada_agent": "./cmd/ada"}}},
-    {"name": "agentic-101", "repo": "Szmelc-INC/Agentic-101", "desc": "AI agents handbook + toolbox: ctp teleprompter, claude-budget, Claude Code add-ons", "module": "github.com/Szmelc-INC/Agentic-101", "build": {"type": "go", "out": {"ctp": "./cmd/ctp", "claude-budget": "./cmd/claude-budget"}}},
+    {"name": "agentic-101", "repo": "Szmelc-INC/Agentic-101", "desc": "AI agents handbook + toolbox: agentic CLI/TUI, ctp teleprompter, claude-budget, Claude Code add-ons", "module": "github.com/Szmelc-INC/Agentic-101", "build": {"type": "go", "out": {"agentic": "./cmd/agentic", "ctp": "./cmd/ctp", "claude-budget": "./cmd/claude-budget"}}},
     {"name": "bash-armor", "repo": "Szmelc-INC/BashArmor", "desc": "Bash obfuscation tool, an improved fork of Blind-Bash", "bins": ["bash-armor"]},
     {"name": "cdvd", "repo": "Szmelc-INC/cdvd", "desc": "The bouncing DVD logo screensaver for terminals, in C", "os": ["linux", "darwin", "freebsd", "windows"], "pin_os": true, "build": {"type": "make", "out": {"cdvd": "dvd"}}},
     {"name": "commandos", "repo": "Szmelc-INC/CommanDOS", "desc": "Menus of PowerShell one-liners for Windows power users", "os": ["windows"], "pin_os": true, "build": {"type": "tree", "out": {"commandos": "main.ps1"}}},

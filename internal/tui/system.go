@@ -23,6 +23,7 @@ func newSystemTabs(env *Env) []Tab {
 		&sysTab{st: st, id: "hardware", title: "Hardware"},
 		&sysTab{st: st, id: "firmware", title: "Firmware"},
 		&sysTab{st: st, id: "software", title: "Software"},
+		&monitorTab{},
 	}
 }
 

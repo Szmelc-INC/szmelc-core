@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -143,5 +144,31 @@ func TestF12Toggle(t *testing.T) {
 	m.goTab("apps")
 	if m.mode != modeSzmelc || m.cur().ID() != "apps" {
 		t.Errorf("goTab across modes: mode %d tab %s", m.mode, m.cur().ID())
+	}
+}
+
+func TestMonitorEmbedsUltui(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	os.MkdirAll(filepath.Join(dir, "szmelc-core"), 0o755)
+	os.WriteFile(filepath.Join(dir, "szmelc-core", "monitor.json"),
+		[]byte(`{"name":"t","layout":{"pane":{"type":"text","content":"hello monitor"}}}`), 0o644)
+	m := newModel(&Env{App: &cli.App{}})
+	m.goTab("monitor")
+	if m.mode != modeOS || m.cur().ID() != "monitor" {
+		t.Fatalf("goTab monitor: mode %d tab %s", m.mode, m.cur().ID())
+	}
+	if v := m.cur().View(60, 10); !strings.Contains(v, "hello monitor") {
+		t.Errorf("monitor view:\n%s", v)
+	}
+	// Tab goes to the layout; ctrl+left leaves for the previous dashboard tab.
+	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyTab})
+	m = mm.(model)
+	if m.cur().ID() != "monitor" {
+		t.Fatalf("tab left the monitor: %s", m.cur().ID())
+	}
+	mm, _ = m.key(tea.KeyMsg{Type: tea.KeyCtrlLeft})
+	if id := mm.(model).cur().ID(); id != "software" {
+		t.Errorf("ctrl+left: %s, want software", id)
 	}
 }

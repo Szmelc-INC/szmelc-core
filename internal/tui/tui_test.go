@@ -13,6 +13,7 @@ import (
 	"github.com/Szmelc-INC/szmelc-core/internal/apps"
 	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
 	"github.com/Szmelc-INC/szmelc-core/internal/cli"
+	"github.com/Szmelc-INC/szmelc-core/internal/sysinfo"
 )
 
 func testModel(t *testing.T, w, h int) model {
@@ -263,5 +264,20 @@ func TestAltDigitsInMonitors(t *testing.T) {
 	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2"), Alt: true})
 	if id := mm.(model).cur().ID(); id == "monitor" {
 		t.Errorf("alt+2 stayed on %s", id)
+	}
+}
+
+func TestOSPreview(t *testing.T) {
+	m := newModel(&Env{App: &cli.App{}})
+	real := m.os
+	previewOS(&m)
+	if m.os.ID == real.ID && sysinfo.KnownOS()[0].ID != real.ID {
+		t.Fatal("preview did not change the OS")
+	}
+	for range sysinfo.KnownOS() {
+		previewOS(&m)
+	}
+	if m.os.ID != real.ID {
+		t.Errorf("after a full cycle: %q, want the real %q", m.os.ID, real.ID)
 	}
 }

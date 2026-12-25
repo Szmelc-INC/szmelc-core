@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/cli"
+	"github.com/Szmelc-INC/szmelc-core/internal/sysinfo"
 	"github.com/Szmelc-INC/szmelc-core/internal/ui"
 )
 
@@ -28,6 +29,8 @@ type expert struct {
 	rate                              int           // messages per second
 	since                             time.Time
 	walkX, konami, hue                int
+	real                              sysinfo.OS // the system, while previewing others
+	preview                           int        // 0 = the real system
 }
 
 // konamiCode unlocks Faraon mode.
@@ -162,6 +165,8 @@ var expertItems = []expertItem{
 	{label: "Message log", desc: "the last messages the TUI handled", press: func(m *model) tea.Cmd { m.over = &msgLogView{}; return nil }},
 	{label: "Reload monitors", desc: "read the F11 layouts again (szmelc monitor new, edits)", press: func(m *model) tea.Cmd { return m.reloadMonitors() }},
 	{label: "Dump state", desc: "terminal, views, tabs and the message log to a file", press: dumpState},
+	{label: "OS preview", desc: "the OS view as another system: its logo and colours (cycles)", press: previewOS},
+	{label: "Colour profile", desc: "truecolor, 256, 16 colours, none (cycles, this session)", press: cycleProfile},
 	{label: "Rainbow logo", desc: "the header logo cycles through the colours", on: func(e *expert) *bool { return &e.rainbow }},
 	{label: "Sernik mode", desc: "a cheesecake in front of the logo", on: func(e *expert) *bool { return &e.cake }},
 	{label: "Silly walk", desc: "the Ministry of Silly Walks crosses the header", on: func(e *expert) *bool { return &e.walk }},
@@ -240,6 +245,34 @@ func termInfo(m *model) [][2]string {
 		{"system", m.os.ID + " " + m.os.Color + " · " + runtime.GOOS + "/" + runtime.GOARCH + " · " + runtime.Version()},
 		{"szmelc", cli.Version + " · " + cli.ConfigPath()},
 	}
+}
+
+// previewOS shows the next known system in the OS view; after the last one
+// the real system comes back.
+func previewOS(m *model) tea.Cmd {
+	if m.ex.real.ID == "" {
+		m.ex.real = m.os
+	}
+	all := sysinfo.KnownOS()
+	m.ex.preview = (m.ex.preview + 1) % (len(all) + 1)
+	o := m.ex.real
+	if m.ex.preview > 0 {
+		o = all[m.ex.preview-1]
+	}
+	m.os = o
+	if d, ok := paneTabs["dashboard"].(*dashTab); ok {
+		d.st.os = o
+	}
+	m.applyTheme()
+	return Flash("OS view as "+or(o.Name, o.ID)+" "+o.Color+" (F12 to look)", false)
+}
+
+// cycleProfile steps the colour profile, for checking how the TUI degrades.
+func cycleProfile(m *model) tea.Cmd {
+	p := (lipgloss.ColorProfile() + 1) % 4
+	lipgloss.SetColorProfile(p)
+	m.applyTheme()
+	return Flash("colour profile: "+map[int]string{0: "truecolor", 1: "256 colours", 2: "16 colours", 3: "no colour"}[int(p)], false)
 }
 
 // dumpState writes what a bug report needs.

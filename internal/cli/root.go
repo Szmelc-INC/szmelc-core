@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -22,7 +23,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.6.0-dev"
+var Version = "0.7.0-dev"
 
 // App carries what commands share.
 type App struct {
@@ -35,6 +36,7 @@ type App struct {
 	info   *platform.Info
 	ctx    context.Context
 	RunTUI func(*App) error
+	View   string // the view `szmelc tui VIEW` opens with
 	warned bool
 }
 
@@ -231,8 +233,16 @@ func quote(argv []string) string {
 }
 
 func (a *App) tuiCmd() *cobra.Command {
-	return &cobra.Command{Use: "tui", Short: "Open the interactive terminal UI", Args: cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+	views := []string{"szmelc", "tools", "monitors", "os"}
+	return &cobra.Command{Use: "tui [szmelc|tools|monitors|os]", Short: "Open the interactive terminal UI, optionally in one view",
+		Example: "szmelc tui\nszmelc tui os\nszmelc tui monitors", Args: cobra.MaximumNArgs(1), ValidArgs: views,
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				if !slices.Contains(views, args[0]) {
+					return fmt.Errorf("unknown view %q, one of: %s", args[0], strings.Join(views, ", "))
+				}
+				a.View = args[0]
+			}
 			if !ui.IsTerminal(a.Out) || !ui.IsTerminal(a.In) {
 				return errors.New("the TUI needs a terminal")
 			}

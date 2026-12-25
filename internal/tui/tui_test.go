@@ -218,3 +218,19 @@ func TestExpertMode(t *testing.T) {
 		t.Error("Konami code did not start Faraon mode")
 	}
 }
+
+func TestStartView(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := &cli.App{}
+	if err := a.SetOption("start-view", "os"); err != nil {
+		t.Fatal(err)
+	}
+	if m := newModel(&Env{App: a}); m.mode != vOS || m.cur().ID() != "dashboard" {
+		t.Errorf("start-view os: view %d tab %s", m.mode, m.cur().ID())
+	}
+	a.SetOption("start-view", "last")
+	a.SetOption("last-view", "monitors")
+	if m := newModel(&Env{App: a}); m.mode != vMonitors {
+		t.Errorf("start-view last: view %d", m.mode)
+	}
+}

@@ -71,7 +71,7 @@ Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.i
 
 ## Settings
 
-`~/.config/szmelc-core/config.json`, `szmelc config OPTION VALUE`, or live in the TUI under F2. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`; by default the first one found), `color` is `auto`, `always` or `never`, `theme` is `szmelc`, `mono`, `blood`, `amber`, `matrix` or `ice`, `glyphs` is `unicode`, `ascii` or `nerd` (icons for Nerd Fonts), `mouse` is `on` or `off` (off lets the terminal select text), and `accent`, `text`, `danger`, `silver`, `mark`, `muted`, `line` and `panel` override single colours of the theme. On Arch, `szmelc update` runs `pacman -Syyu`: a forced database refresh, then the upgrade.
+`~/.config/szmelc-core/config.json`, `szmelc config OPTION VALUE`, or live in the TUI under F2. `elevate` picks the command used to become root (`sudo`, `doas`, `run0`, `pkexec`; by default the first one found), `color` is `auto`, `always` or `never`, `theme` is `szmelc`, `mono`, `blood`, `amber`, `matrix` or `ice`, `glyphs` is `unicode`, `ascii` or `nerd` (icons for Nerd Fonts), `mouse` is `on` or `off` (off lets the terminal select text), and `accent`, `text`, `danger`, `silver`, `mark`, `muted`, `line` and `panel` override single colours of the theme. On Arch, `szmelc update` runs `pacman -Syy saur/NAME...`: it refreshes the databases and installs only the Szmelc packages, without upgrading the rest of the system.
 
 ## Work on it
 

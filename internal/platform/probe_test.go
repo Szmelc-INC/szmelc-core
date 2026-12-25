@@ -136,8 +136,8 @@ func TestKinds(t *testing.T) {
 			t.Errorf("%s missing", want)
 		}
 	}
-	// -Syyu stays as it is.
-	if got := strings.Join(managerTable[0].upgrade, " "); got != "-Syyu" {
+	// a full upgrade stays -Syu; szmelc update uses -Syy saur/NAME instead.
+	if got := strings.Join(managerTable[0].upgrade, " "); got != "-Syu" {
 		t.Errorf("pacman upgrade: %s", got)
 	}
 }

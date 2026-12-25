@@ -261,7 +261,8 @@ func (a *App) updateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use: "update [name...]", Aliases: []string{"upgrade"}, Short: "Update everything Szmelc, or only the named apps",
 		Long: "Update Szmelc software, including this program. Apps installed as Arch packages are updated\n" +
-			"with the rest of the system, because pacman does not support partial upgrades.",
+			"from SAUR alone: pacman -Syy saur/NAME... refreshes the databases and installs only those\n" +
+			"packages, without upgrading the rest of the system.",
 		Example: "szmelc update\nszmelc update --dry-run", ValidArgsFunction: a.completeApps(true),
 		RunE: func(_ *cobra.Command, args []string) error {
 			a.Refresh = true
@@ -281,7 +282,7 @@ func (a *App) updateCmd() *cobra.Command {
 			}
 			p := a.platform()
 			var steps []step
-			syu := false
+			var pac []string
 			for _, s := range all {
 				if !s.Update || len(want) > 0 && !want[s.Name] {
 					continue
@@ -290,7 +291,7 @@ func (a *App) updateCmd() *cobra.Command {
 				case s.Via == apps.ViaPacman && !p.HasRepo("saur"):
 					a.say("%s comes from SAUR, which is not set up here; run: szmelc repo add saur", s.Name)
 				case s.Via == apps.ViaPacman:
-					syu = true
+					pac = append(pac, saurName(s))
 				case s.Via == apps.ViaCore:
 					steps = append(steps, a.buildStep(st, s.App))
 				case s.Name == "szmelc":
@@ -299,8 +300,8 @@ func (a *App) updateCmd() *cobra.Command {
 					a.say("%s at %s was installed by other means; update it the same way", s.Name, s.Path)
 				}
 			}
-			if syu {
-				steps = append([]step{{argv: p.Command(p.Primary(), platform.Upgrade, a.Yes)}}, steps...)
+			if len(pac) > 0 {
+				steps = append([]step{{argv: pacmanUpdate(p, pac, a.Yes)}}, steps...)
 			}
 			if len(steps) == 0 {
 				a.ok("nothing to update")
@@ -309,6 +310,25 @@ func (a *App) updateCmd() *cobra.Command {
 			return a.perform("Update", steps)
 		},
 	}
+}
+
+// saurName is the repo/package name an installed Arch package updates from:
+// the SAUR package of the app (it may have been renamed), else the installed one.
+func saurName(s apps.Status) string {
+	n := s.Package
+	if s.App != nil && s.App.Pkg != nil && s.App.Pkg.Name != "" {
+		n = s.App.Pkg.Name
+	}
+	return "saur/" + n
+}
+
+// pacmanUpdate refreshes the databases and installs only the named packages.
+func pacmanUpdate(p *platform.Info, pkgs []string, yes bool) []string {
+	argv := []string{"pacman", "-Syy"}
+	if yes {
+		argv = append(argv, "--noconfirm")
+	}
+	return p.AsRoot(append(argv, pkgs...)...)
 }
 
 func (a *App) updateSelfStep(s apps.Status) step {

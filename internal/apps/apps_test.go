@@ -195,7 +195,7 @@ func TestProgramFiles(t *testing.T) {
 		{goos: "windows", src: "dvd", data: "MZ\x90", want: map[string]string{"foo.exe": "MZ"}},
 		{goos: "windows", src: "x.ps1", data: "Write-Host", want: map[string]string{"foo.ps1": "Write-Host", "foo.cmd": `-File "` + final + `\foo.ps1" %*`}},
 		{goos: "windows", src: "main.ps1", data: "Write-Host", script: final + `\tree\main.ps1`, want: map[string]string{"foo.cmd": `ExecutionPolicy Bypass -File "` + final + `\tree\main.ps1" %*`}},
-		{goos: "windows", src: "foo", data: "#!/usr/bin/env bash\n", want: map[string]string{"foo": "#!", "foo.cmd": `"C:\Git\bin\bash.exe" "` + final + `\foo" %*`}},
+		{goos: "windows", src: "foo", data: "#!/usr/bin/env bash\n", want: map[string]string{"foo": "#!", "foo.cmd": `"C:\Git\bin\bash.exe" "C:/Users/x/AppData/Local/szmelc-core/apps/foo/foo" %*`}},
 		{goos: "windows", src: "go.bat", data: "@echo hi", want: map[string]string{"foo.cmd": "@echo hi"}},
 		{goos: "windows", src: "foo.py", data: "#!/usr/bin/env python3\n", fail: true},
 		{goos: "windows", src: "foo.txt", data: "hello", fail: true},

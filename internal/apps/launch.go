@@ -84,7 +84,8 @@ func programFiles(goos, prog, src string, data []byte, final, script string, bas
 			script = join(prog)
 			out[prog] = data
 		}
-		out[prog+".cmd"] = launcher(prog, cmdQuote(b)+" "+cmdQuote(script))
+		// bash gets C:/x/y: with backslashes the script's own dirname "$0" breaks.
+		out[prog+".cmd"] = launcher(prog, cmdQuote(b)+" "+cmdQuote(strings.ReplaceAll(script, `\`, "/")))
 	default:
 		return nil, fmt.Errorf("%s (%s) is neither a Windows program nor a script Core can start", prog, src)
 	}

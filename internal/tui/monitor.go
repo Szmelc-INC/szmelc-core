@@ -128,6 +128,7 @@ type monitorTab struct {
 	path      string // the user's layout, "" for none
 	live      Tab    // the dashboard, when the layout shows it: its meters run while shown
 	m         *ultui.Model
+	pal       ui.Palette // the colours last given to the layout
 	err       error
 	source    string
 	active    bool
@@ -203,6 +204,12 @@ func (t *monitorTab) View(w, h int) string {
 	}
 	if t.m == nil {
 		return ""
+	}
+	if ui.Current != t.pal { // theme, view or Faraon mode changed
+		t.pal = ui.Current
+		p := t.pal
+		t.m.Theme(ultui.Colors{Subtle: p.Muted, Accent: p.Text, Accent2: p.Silver, Warn: p.Danger, Success: p.Mark,
+			Text: p.Silver, BarBg: p.Panel, ModeFg: "#ffffff", Surface: p.Line, OnSurface: p.Silver, Fill: p.Accent, OnFill: "#ffffff"})
 	}
 	if w != t.w || h != t.h {
 		t.w, t.h = w, h

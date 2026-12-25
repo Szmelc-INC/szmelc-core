@@ -327,6 +327,11 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "ctrl+right":
 			return m, m.step(1)
 		}
+		if d, ok := strings.CutPrefix(s, "alt+"); ok && len(d) == 1 && d >= "1" && d <= "9" {
+			if n := int(d[0] - '0'); n <= len(m.sections[m.sec].Tabs) {
+				return m, m.switchTo(m.sec, n-1)
+			}
+		}
 		return m, m.cur().Update(k)
 	}
 	if s == "ctrl+c" {

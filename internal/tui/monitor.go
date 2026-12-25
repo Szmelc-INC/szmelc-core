@@ -250,7 +250,7 @@ func (t *monitorTab) Status() string {
 }
 
 func (t *monitorTab) Keys() []Hint {
-	return []Hint{{"f9", "szmelc"}, {"ctrl+left", "tabs"}, {"enter", "lock pane"}, {"esc", "release"}}
+	return []Hint{{"f9", "szmelc"}, {"ctrl+left", "tabs"}, {"alt+1", "tab 1"}, {"enter", "lock pane"}, {"esc", "release"}}
 }
 
 func (t *monitorTab) Help() string {
@@ -260,7 +260,7 @@ Panes of [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) inside the d
 itself, a process viewer (htop, btop or top), the journal's warnings and a shell.
 
 While it is shown it gets every key except **ctrl+left/right**
-(the other monitors) and **F9-F12** (the views). Arrows move between panes, **Enter** locks one so it gets the keys,
+or **alt+1-9** (the other monitors) and **F9-F12** (the views). Arrows move between panes, **Enter** locks one so it gets the keys,
 **Esc** releases it; **F1** inside shows ULTIMATE TUI's own help. Ctrl+C in a locked pane stops its
 program; outside it asks to quit.
 

@@ -97,6 +97,30 @@ func fullPane(title, command string) string {
 		strconv.Quote(command) + `}}}`
 }
 
+// reloadMonitors reads the F11 layouts again (after `szmelc monitor new` or
+// an edit): the old monitors stop, the view shows the first tab.
+func (m *model) reloadMonitors() tea.Cmd {
+	old := m.views[vMonitors].sections[0].Tabs
+	if m.mode == vMonitors {
+		old = m.sections[0].Tabs
+		m.cur().SetActive(false)
+	}
+	for _, t := range old {
+		if c, ok := t.(interface{ Close() }); ok {
+			c.Close()
+		}
+	}
+	tabs := newMonitorTabs(paneTabs["dashboard"])
+	v := view{sections: []Section{{ID: "monitors", Title: "Monitors", Tabs: tabs}}, tab: []int{0}}
+	var on tea.Cmd
+	if m.mode == vMonitors {
+		m.sections, m.sec, m.tab = v.sections, 0, v.tab
+		on = m.cur().SetActive(true)
+	}
+	m.views[vMonitors] = v
+	return tea.Batch(on, Flash(fmt.Sprintf("monitors reloaded: %d tabs", len(tabs)), false))
+}
+
 // newMonitorTabs are the tabs of the F11 view: the Overview (dashboard, htop,
 // journal, shell), htop and the journal on the whole screen, and one tab per
 // layout in monitors/*.json of the config directory.

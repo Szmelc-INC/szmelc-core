@@ -160,6 +160,7 @@ var expertItems = []expertItem{
 	{label: "Frame stats", desc: "render time and messages per second in the status line", on: func(e *expert) *bool { return &e.frames }},
 	{label: "Key echo", desc: "the name of every key in the status line", on: func(e *expert) *bool { return &e.echo }},
 	{label: "Message log", desc: "the last messages the TUI handled", press: func(m *model) tea.Cmd { m.over = &msgLogView{}; return nil }},
+	{label: "Reload monitors", desc: "read the F11 layouts again (szmelc monitor new, edits)", press: func(m *model) tea.Cmd { return m.reloadMonitors() }},
 	{label: "Dump state", desc: "terminal, views, tabs and the message log to a file", press: dumpState},
 	{label: "Rainbow logo", desc: "the header logo cycles through the colours", on: func(e *expert) *bool { return &e.rainbow }},
 	{label: "Sernik mode", desc: "a cheesecake in front of the logo", on: func(e *expert) *bool { return &e.cake }},

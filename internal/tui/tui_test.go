@@ -238,3 +238,16 @@ func TestStartView(t *testing.T) {
 		t.Errorf("start-view last: view %d", m.mode)
 	}
 }
+
+func TestReloadMonitors(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	m := newModel(&Env{App: &cli.App{}})
+	n := len(m.views[vMonitors].sections[0].Tabs)
+	os.MkdirAll(filepath.Join(dir, "szmelc-core", "monitors"), 0o755)
+	os.WriteFile(filepath.Join(dir, "szmelc-core", "monitors", "x.json"), []byte(`{"name":"x","layout":{"pane":{"type":"text","content":"x"}}}`), 0o644)
+	m.reloadMonitors()
+	if got := len(m.views[vMonitors].sections[0].Tabs); got != n+1 {
+		t.Errorf("after reload: %d tabs, want %d", got, n+1)
+	}
+}

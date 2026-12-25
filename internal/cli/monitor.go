@@ -84,7 +84,7 @@ func (a *App) monitorCmd() *cobra.Command {
 			if err := f.Close(); err != nil {
 				return err
 			}
-			fmt.Fprintln(a.Out, "wrote "+p+"; it is a tab of F11 the next time the TUI starts")
+			fmt.Fprintln(a.Out, "wrote "+p+"; in the TUI: F11, or \":reload monitors\" if it is open")
 			return nil
 		}})
 	return c

@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.8.3-dev"
+var Version = "0.9.0-dev"
 
 // App carries what commands share.
 type App struct {

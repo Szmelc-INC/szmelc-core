@@ -126,6 +126,7 @@ func (t *daemonsTab) Update(msg tea.Msg) tea.Cmd {
 		}
 	case FinishedMsg:
 		if t.loaded {
+			t.env.App.ForgetSzmelc()
 			return t.load(true, false)
 		}
 	case tea.MouseMsg:
@@ -264,10 +265,13 @@ func (t *daemonsTab) View(w, h int) string {
 		lw = w * 3 / 5
 	}
 	cols := []Col{{"", 1, false}, {"UNIT", 0, false}, {"SCOPE", 6, false}, {"STATE", 16, false}, {"ENABLED", 9, false}}
-	wide := lw >= 110
+	next, wide := lw >= 80, lw >= 110
+	if next {
+		cols = append(cols, Col{"NEXT", 8, false})
+	}
 	if wide {
 		cols[1].Width = 32
-		cols = append(cols, Col{"NEXT", 8, false}, Col{"DESCRIPTION", 0, false})
+		cols = append(cols, Col{"DESCRIPTION", 0, false})
 	}
 	var rows [][]string
 	for _, u := range v {
@@ -280,8 +284,11 @@ func (t *daemonsTab) View(w, h int) string {
 			state += "/" + u.Sub
 		}
 		r := []string{cli.UnitGlyph(u), name, ui.Muted.Render(u.Scope), state, ui.Muted.Render(u.Enabled)}
+		if next {
+			r = append(r, cli.NextRun(u.Next))
+		}
 		if wide {
-			r = append(r, cli.NextRun(u.Next), ui.Muted.Render(u.Description))
+			r = append(r, ui.Muted.Render(u.Description))
 		}
 		rows = append(rows, r)
 	}

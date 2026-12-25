@@ -74,6 +74,14 @@ func (a *App) Szmelc() *procs.Matcher {
 	return m
 }
 
+// ForgetSzmelc drops the matcher, so the next one sees what was just
+// installed or removed.
+func (a *App) ForgetSzmelc() {
+	shared.Lock()
+	defer shared.Unlock()
+	delete(shared.match, a)
+}
+
 // SzmelcNames lists the program and app names that count as Szmelc.
 func (a *App) SzmelcNames() []string {
 	n := a.Szmelc().Names()

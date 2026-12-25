@@ -128,6 +128,7 @@ func (t *procsTab) Update(msg tea.Msg) tea.Cmd {
 		}
 	case FinishedMsg:
 		if t.loaded {
+			t.env.App.ForgetSzmelc()
 			return t.load(false)
 		}
 	case tea.MouseMsg:
@@ -244,7 +245,7 @@ func (t *procsTab) View(w, h int) string {
 		lw = w * 3 / 5
 	}
 	cols := []Col{{"PID", 7, true}, {"NAME", 18, false}}
-	if lw >= 100 {
+	if lw >= 90 {
 		cols = append(cols, Col{"USER", 9, false})
 	}
 	cols = append(cols, Col{"CPU%", 11, false}, Col{"MEM", 9, true})
@@ -267,7 +268,7 @@ func (t *procsTab) View(w, h int) string {
 			cpu = fmt.Sprintf("%5.1f ", p.CPU) + ui.Bar(p.CPU/100, 5)
 		}
 		r := []string{strconv.Itoa(p.PID), name}
-		if lw >= 100 {
+		if lw >= 90 {
 			r = append(r, ui.Muted.Render(p.User))
 		}
 		r = append(r, cpu, ui.Bytes(p.RSS))

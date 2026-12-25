@@ -22,7 +22,7 @@ func toolsFixture() ([]platform.ManagerDetail, []platform.ToolDetail) {
 				{Name: "saur", Kind: "szmelc", State: "available", Add: []string{"repo", "add", "saur"}},
 				{Name: "aur", Kind: "aur", State: "enabled", Note: "reachable via yay"},
 			},
-			Commands: []platform.CmdLine{{Op: "install", Argv: []string{"sudo", "pacman", "-S", "--needed", "<pkg>"}}, {Op: "remove", Argv: []string{"sudo", "pacman", "-Rs", "<pkg>"}}, {Op: "upgrade", Argv: []string{"sudo", "pacman", "-Syyu"}}}},
+			Commands: []platform.CmdLine{{Op: "install", Argv: []string{"sudo", "pacman", "-S", "--needed", "<pkg>"}}, {Op: "remove", Argv: []string{"sudo", "pacman", "-Rs", "<pkg>"}}, {Op: "upgrade", Argv: []string{"sudo", "pacman", "-Syu"}}}},
 		{Name: "yay", Kind: platform.KindAUR, Path: "/usr/bin/yay", Version: "12.3.5", Packages: 12},
 		{Name: "flatpak", Kind: platform.KindUniversal, Path: "/usr/bin/flatpak", Version: "1.15.8", Packages: -1, Repos: []platform.Repo{{Name: "flathub", Kind: "remote", State: "enabled"}}},
 		{Name: "pip", Kind: platform.KindLanguage, Path: long, Version: "24.0", Packages: 3},
@@ -73,7 +73,7 @@ func TestToolsViewsAndFilter(t *testing.T) {
 		t.Errorf("status: %q", got)
 	}
 	plain := ansi.Strip(m.View())
-	for _, want := range []string{"pacman", "7.1.0", "2664", "Repositories", "sudo pacman -Syyu", "primary"} {
+	for _, want := range []string{"pacman", "7.1.0", "2664", "Repositories", "sudo pacman -Syu", "primary"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("managers view lacks %q", want)
 		}

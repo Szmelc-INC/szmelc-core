@@ -11,6 +11,7 @@ import (
 
 	"github.com/Szmelc-INC/szmelc-core/internal/apps"
 	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
+	"github.com/Szmelc-INC/szmelc-core/internal/platform"
 )
 
 func run(args ...string) (string, error) {
@@ -107,5 +108,15 @@ func TestShellHookKeepsTheRestAndLinks(t *testing.T) {
 func TestQuote(t *testing.T) {
 	if g := quote([]string{"a", "b c", "it's", ""}); g != `a 'b c' 'it'\''s' ''` {
 		t.Error(g)
+	}
+}
+
+func TestPacmanUpdate(t *testing.T) {
+	p := &platform.Info{Elevate: "sudo"}
+	s := apps.Status{Name: "termo", Package: "termo-git", Via: apps.ViaPacman,
+		App: &catalog.App{Name: "termo", Pkg: &catalog.Package{Name: "termo"}}}
+	got := strings.Join(pacmanUpdate(p, []string{saurName(s), saurName(apps.Status{Package: "szmelc"})}, true), " ")
+	if want := "sudo pacman -Syy --noconfirm saur/termo saur/szmelc"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

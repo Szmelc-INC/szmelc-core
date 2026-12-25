@@ -76,6 +76,13 @@ func Scan(ctx context.Context, c *catalog.Catalog, st *State) []Status {
 				defer wg.Done()
 				limit <- struct{}{}
 				defer func() { <-limit }()
+				if r.Tag != "" { // from a release: compare releases, no git needed
+					s.Remote = ""
+					if latest := LatestRelease(ctx, a.Repo); latest != "" {
+						s.Update, s.Remote = latest != r.Tag, strings.TrimPrefix(latest, "v")
+					}
+					return
+				}
 				head := remoteHead(ctx, a)
 				if head == "" {
 					s.Remote = ""

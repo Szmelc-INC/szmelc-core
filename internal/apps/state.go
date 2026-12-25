@@ -19,6 +19,7 @@ type Record struct {
 	Repo    string   `json:"repo"`
 	Version string   `json:"version"`
 	Commit  string   `json:"commit"`
+	Tag     string   `json:"tag,omitempty"` // set when the programs came from this release instead of a build
 	Bins    []string `json:"bins"`
 	Off     bool     `json:"off,omitempty"`
 }

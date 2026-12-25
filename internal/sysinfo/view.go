@@ -108,7 +108,7 @@ func (i *Info) CPUName() string {
 	return s
 }
 
-// GPUName names a GPU as well as it is known.
+// Label names a GPU as well as it is known.
 func (g GPU) Label() string {
 	if g.Name != "" {
 		if g.Vendor != "" && !strings.Contains(strings.ToLower(g.Name), strings.ToLower(g.Vendor)) {
@@ -123,7 +123,7 @@ func (g GPU) Label() string {
 	return strings.TrimSpace(v + " " + g.DeviceID)
 }
 
-// Packages sums the package counts: "1234 (pacman), 12 (flatpak)".
+// PackageLine lists the package counts: "1234 (pacman), 12 (flatpak)".
 func (i *Info) PackageLine() string {
 	var p []string
 	for _, s := range i.Software.Packages {
@@ -234,7 +234,7 @@ func (i *Info) hardware() []Group {
 	}
 	out := []Group{
 		{"CPU", []Row{kv("Model", c.Model), kv("Vendor", c.Vendor), kv("Cores", cores), kv("Clock", freq), kv("Cache", c.Cache),
-			kv("Load", load), meter("Use", fmt.Sprintf("%d%%", int(i.LoadFrac()*100+0.5)), i.LoadFrac())}},
+			kv("Load", load), meter("Load %", fmt.Sprintf("%d%%", int(i.LoadFrac()*100+0.5)), i.LoadFrac())}},
 		{"Memory", []Row{meter("RAM", usage(h.Memory.Used, h.Memory.Total), frac(h.Memory.Used, h.Memory.Total)),
 			meter("Swap", usage(h.Memory.SwapUsed, h.Memory.SwapTotal), frac(h.Memory.SwapUsed, h.Memory.SwapTotal))}},
 	}
@@ -264,7 +264,12 @@ func (i *Info) hardware() []Group {
 	}
 	out = append(out, Group{"Drives", drives})
 	var net []Row
+	var virt []string
 	for _, n := range h.Network {
+		if n.Virtual {
+			virt = append(virt, n.Name)
+			continue
+		}
 		state := "down"
 		if n.Up {
 			state = "up"
@@ -274,9 +279,12 @@ func (i *Info) hardware() []Group {
 		}
 		addr := strings.Join(append(append([]string{}, n.IPv4...), n.IPv6...), " ")
 		net = append(net, kv(n.Name, strings.TrimSpace(state+"  "+addr)))
-		if n.MAC != "" && (n.Up || addr != "") {
-			net = append(net, kv("", "  "+n.MAC))
+		if n.MAC != "" && n.Up {
+			net = append(net, kv("", n.MAC))
 		}
+	}
+	if len(virt) > 0 {
+		net = append(net, kv("virtual", fmt.Sprintf("%d: %s", len(virt), strings.Join(virt, ", "))))
 	}
 	out = append(out, Group{"Network", net})
 	var bat []Row

@@ -236,7 +236,7 @@ func (t *dashTab) extras(cw, rows int) []string {
 	var boxes []string
 	var net, sen [][2]string
 	for _, n := range i.Hardware.Network {
-		if n.Up && len(n.IPv4)+len(n.IPv6) > 0 && len(net) < rows {
+		if n.Up && !n.Virtual && len(n.IPv4)+len(n.IPv6) > 0 && len(net) < rows {
 			net = append(net, [2]string{n.Name, strings.Join(append(append([]string{}, n.IPv4...), n.IPv6...), " ")})
 		}
 	}

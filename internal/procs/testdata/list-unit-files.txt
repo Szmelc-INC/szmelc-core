@@ -1,0 +1,5 @@
+cups.path                                    disabled        disabled
+gpm.path                                     static          -
+getty@.service                               enabled         enabled
+wrapi.service                                enabled
+lonely-szmelc.service                        disabled        disabled

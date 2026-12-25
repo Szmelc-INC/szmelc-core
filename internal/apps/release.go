@@ -65,10 +65,11 @@ func LatestRelease(ctx context.Context, repo string) string {
 }
 
 // PreferRelease says whether Core should download ready programs instead of
-// building: on Windows, or when the build tools are missing. Elsewhere a build
-// from source stays the default, as it always was.
+// building them: on Windows, or when the build tools are missing. Elsewhere a
+// build from source stays the default, as it always was. Scripts (copy, tree)
+// need no build.
 func PreferRelease(a *catalog.App) bool {
-	if a.Build == nil || a.Build.Type != "go" {
+	if !compiled(a) {
 		return false
 	}
 	if runtime.GOOS == "windows" {
@@ -80,6 +81,18 @@ func PreferRelease(a *catalog.App) bool {
 		}
 	}
 	return false
+}
+
+// compiled says whether the app is built by a compiler, so that a release can
+// stand in for the build.
+func compiled(a *catalog.App) bool {
+	return a.Build != nil && (a.Build.Type == "go" || a.Build.Type == "make" || a.Build.Type == "cc")
+}
+
+// NeedsRelease says whether the app can only come from a release here: C on
+// Windows, which has no make or cc that Core could install.
+func NeedsRelease(a *catalog.App) bool {
+	return runtime.GOOS == "windows" && compiled(a) && a.Build.Type != "go"
 }
 
 var releases sync.Map // repo -> *Release (nil: none usable)

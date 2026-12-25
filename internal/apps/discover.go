@@ -234,7 +234,7 @@ func CanBuild(a *catalog.App) string {
 		return "does not support " + runtime.GOOS
 	case a.Build == nil:
 		return "is only available as an Arch package"
-	case runtime.GOOS == "windows" && a.Build.Type != "go":
+	case runtime.GOOS == "windows" && !known(a.Build.Type):
 		return "has no Windows build"
 	}
 	return ""
@@ -249,6 +249,16 @@ func availableOn(a *catalog.App, goos string) bool {
 		return false
 	}
 	// Elsewhere an app without a recipe may still come as a package; Windows
-	// has only what Core can build, which today is Go.
-	return goos != "windows" || a.Build != nil && a.Build.Type == "go"
+	// has only what Core can build or download: Go, scripts, and C apps that
+	// say they run there (their programs come from a release).
+	return goos != "windows" || a.Build != nil && known(a.Build.Type)
+}
+
+// known says whether this version of Core can handle a build type.
+func known(t string) bool {
+	switch t {
+	case "go", "copy", "tree", "make", "cc":
+		return true
+	}
+	return false
 }

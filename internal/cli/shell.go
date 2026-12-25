@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -20,31 +21,62 @@ var extrasSh string
 //go:embed extras.fish
 var extrasFish string
 
+//go:embed extras.ps1
+var extrasPs1 string
+
+// shellKind is the shell the extras are for when none is named: PowerShell on
+// Windows unless a Unix-like shell (Git Bash, MSYS2) set SHELL.
+func shellKind() string {
+	switch {
+	case filepath.Base(os.Getenv("SHELL")) == "fish":
+		return "fish"
+	case runtime.GOOS == "windows" && os.Getenv("SHELL") == "":
+		return "pwsh"
+	}
+	return "sh"
+}
+
+func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// msysPath turns C:\Users\x into /c/Users/x, the form Git Bash keeps in PATH.
+func msysPath(p string) string {
+	if runtime.GOOS != "windows" || len(p) < 2 || p[1] != ':' {
+		return p
+	}
+	return "/" + strings.ToLower(p[:1]) + filepath.ToSlash(p[2:])
+}
+
 func (a *App) shellCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "shell [sh|fish]", Short: "Print the shell extras: a few aliases, functions and PATH",
+		Use: "shell [sh|fish|pwsh]", Short: "Print the shell extras: a few aliases, functions and PATH",
 		Long: "Print code for your shell: short aliases and functions, and " + tilde(apps.BinDir()) + " in PATH.\n" +
 			"Names that already exist are left alone. \"szmelc on shell\" loads it in every new shell.",
-		Example: `eval "$(szmelc shell)"`, Args: cobra.MaximumNArgs(1),
-		ValidArgsFunction: cobra.FixedCompletions([]cobra.Completion{"sh", "fish"}, cobra.ShellCompDirectiveNoFileComp),
+		Example: "eval \"$(szmelc shell)\"\nszmelc shell pwsh | Out-String | Invoke-Expression", Args: cobra.MaximumNArgs(1),
+		ValidArgsFunction: cobra.FixedCompletions([]cobra.Completion{"sh", "fish", "pwsh"}, cobra.ShellCompDirectiveNoFileComp),
 		RunE: func(_ *cobra.Command, args []string) error {
-			fish := filepath.Base(os.Getenv("SHELL")) == "fish"
+			kind := shellKind()
 			if len(args) == 1 {
-				if args[0] != "sh" && args[0] != "fish" {
-					return fmt.Errorf("unknown shell %q: use sh (also for bash, zsh and dash) or fish", args[0])
+				kind = args[0]
+				if kind == "powershell" {
+					kind = "pwsh"
 				}
-				fish = args[0] == "fish"
 			}
-			dir := "'" + strings.ReplaceAll(apps.BinDir(), "'", `'\''`) + "'"
-			if fish {
-				fmt.Fprint(a.Out, strings.ReplaceAll(extrasFish, "@BIN@", dir))
-				return nil
+			switch kind {
+			case "fish":
+				fmt.Fprint(a.Out, strings.ReplaceAll(extrasFish, "@BIN@", shQuote(msysPath(apps.BinDir()))))
+			case "pwsh":
+				fmt.Fprint(a.Out, strings.ReplaceAll(extrasPs1, "'@BIN@'", psQuote(apps.BinDir())))
+			case "sh":
+				fmt.Fprint(a.Out, strings.ReplaceAll(extrasSh, "@BIN@", shQuote(msysPath(apps.BinDir()))))
+			default:
+				return fmt.Errorf("unknown shell %q: use sh (also for bash, zsh and dash), fish or pwsh (PowerShell)", kind)
 			}
-			fmt.Fprint(a.Out, strings.ReplaceAll(extrasSh, "@BIN@", dir))
 			return nil
 		},
 	}
 }
+
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 const hookStart, hookEnd = "# >>> szmelc-core >>>", "# <<< szmelc-core <<<"
 
@@ -75,18 +107,50 @@ func rcFile() string {
 	return p
 }
 
-// shellHook returns the startup file and whether the block is in it.
+// rcFiles are the startup files the block goes into: both PowerShell profiles
+// on Windows, else the one of the user's shell.
+func rcFiles() []string {
+	if shellKind() == "pwsh" {
+		return apps.PowerShellProfiles()
+	}
+	return []string{rcFile()}
+}
+
+// shellHook returns the first startup file and whether the block is in any.
 func shellHook() (string, bool) {
-	f := rcFile()
-	b, _ := os.ReadFile(f)
-	return f, strings.Contains(string(b), hookStart)
+	fs := rcFiles()
+	for _, f := range fs {
+		if b, _ := os.ReadFile(f); strings.Contains(string(b), hookStart) {
+			return f, true
+		}
+	}
+	return fs[0], false
+}
+
+// hookPlaces names the startup files for a plan.
+func hookPlaces() string {
+	var out []string
+	for _, f := range rcFiles() {
+		out = append(out, tilde(f))
+	}
+	return strings.Join(out, " and ")
 }
 
 func setShellHook(on bool) error {
-	f := rcFile()
+	var errs []error
+	for _, f := range rcFiles() {
+		errs = append(errs, setHookIn(f, on))
+	}
+	return errors.Join(errs...)
+}
+
+func setHookIn(f string, on bool) error {
 	b, err := os.ReadFile(f)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if !on && err != nil {
+		return nil
 	}
 	mode := os.FileMode(0o644)
 	if st, err := os.Stat(f); err == nil {
@@ -98,7 +162,7 @@ func setShellHook(on bool) error {
 		if j < 0 {
 			return fmt.Errorf("%s: the szmelc block has no end line, remove it by hand", f)
 		}
-		s = s[:i] + strings.TrimPrefix(s[i+j+len(hookEnd):], "\n")
+		s = s[:i] + strings.TrimPrefix(strings.TrimPrefix(s[i+j+len(hookEnd):], "\r"), "\n")
 	}
 	if on {
 		self, err := apps.Self()
@@ -108,15 +172,23 @@ func setShellHook(on bool) error {
 		if !apps.InstalledSelf(self) {
 			return errors.New("install szmelc first, this copy is temporary: szmelc install --user")
 		}
+		nl := "\n"
+		if strings.HasSuffix(f, ".ps1") {
+			nl = "\r\n"
+		}
 		if s != "" && !strings.HasSuffix(s, "\n") {
-			s += "\n"
+			s += nl
 		}
-		q := "'" + strings.ReplaceAll(self, "'", `'\''`) + "'"
+		q := shQuote(msysPath(self))
 		body := "[ -x " + q + ` ] && eval "$(` + q + ` shell sh)"`
-		if strings.HasSuffix(f, ".fish") {
+		switch {
+		case strings.HasSuffix(f, ".fish"):
 			body = "test -x " + q + "; and " + q + " shell fish | source"
+		case strings.HasSuffix(f, ".ps1"):
+			q = psQuote(self)
+			body = "if (Test-Path -LiteralPath " + q + ") { & " + q + " shell pwsh | Out-String | Invoke-Expression }"
 		}
-		s += hookStart + "\n" + body + "\n" + hookEnd + "\n"
+		s += hookStart + nl + body + nl + hookEnd + nl
 	}
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return err

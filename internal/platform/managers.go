@@ -34,7 +34,7 @@ type mgrSpec struct {
 // managerTable is the whole knowledge about package managers: supporting
 // another one means adding a row.
 var managerTable = []mgrSpec{
-	{"pacman", "pacman", f("-S --needed"), f("-Rs"), f("-Syu"), "--noconfirm", true, f("arch"), pacmanRepos},
+	{"pacman", "pacman", f("-S --needed"), f("-Rs"), f("-Syyu"), "--noconfirm", true, f("arch"), pacmanRepos},
 	{"apt", "apt-get", f("install"), f("remove"), f("upgrade"), "-y", true, f("debian ubuntu"), aptRepos},
 	{"dnf", "dnf", f("install"), f("remove"), f("upgrade"), "-y", true, f("fedora rhel centos"), iniRepos("/etc/yum.repos.d/*.repo")},
 	{"yum", "yum", f("install"), f("remove"), f("update"), "-y", true, nil, iniRepos("/etc/yum.repos.d/*.repo")},

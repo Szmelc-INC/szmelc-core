@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,7 +20,57 @@ import (
 type config struct {
 	Color   string `json:"color,omitempty"`   // auto, always, never
 	Elevate string `json:"elevate,omitempty"` // sudo, doas, run0, pkexec
+	Theme   string `json:"theme,omitempty"`   // see ui.Themes
+	Glyphs  string `json:"glyphs,omitempty"`  // unicode, ascii, nerd
+	Mouse   string `json:"mouse,omitempty"`   // on, off (TUI)
 	ui.Palette
+}
+
+// choices are the allowed values of the options that have a fixed set.
+var choices = map[string][]string{
+	"color":   {"auto", "always", "never"},
+	"elevate": {"sudo", "doas", "run0", "pkexec"},
+	"theme":   ui.ThemeNames(),
+	"glyphs":  ui.GlyphNames(),
+	"mouse":   {"on", "off"},
+}
+
+// Choices returns the allowed values of an option, or nil for free text.
+func Choices(name string) []string { return choices[name] }
+
+// ConfigPath is where the settings are saved.
+func ConfigPath() string { return configPath() }
+
+// Option returns the current value of a setting ("" is the default).
+func (a *App) Option(name string) string {
+	if p := a.cfg.fields()[name]; p != nil {
+		return *p
+	}
+	return ""
+}
+
+// SetOption checks, changes and saves one setting; "" restores the default.
+func (a *App) SetOption(name, value string) error {
+	p := a.cfg.fields()[name]
+	if p == nil {
+		return fmt.Errorf("unknown option %q, see: szmelc config --help", name)
+	}
+	if c := choices[name]; value != "" && c != nil && !slices.Contains(c, value) {
+		return fmt.Errorf("%s must be one of: %s", name, strings.Join(c, ", "))
+	}
+	*p = value
+	b, err := json.MarshalIndent(a.cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(configPath()), 0o755); err != nil {
+		return err
+	}
+	if name == "elevate" {
+		os.Setenv("SZMELC_ELEVATE", value)
+		a.info = nil
+	}
+	return catalog.WriteFile(configPath(), append(b, '\n'), 0o644)
 }
 
 func configPath() string {
@@ -64,9 +115,11 @@ func (a *App) configCmd() *cobra.Command {
 		Use:   "config [option [value]]",
 		Short: "Show or change settings",
 		Long: "Show or change settings. Options: color (auto, always, never), elevate (the command used to\n" +
-			"become root: sudo, doas, run0, pkexec) and the colours accent, text, danger, silver, mark, muted.\n" +
-			"An empty value restores the default.",
-		Example: "szmelc config\nszmelc config elevate pkexec\nszmelc config accent '#105c5c'",
+			"become root: sudo, doas, run0, pkexec), theme (" + strings.Join(ui.ThemeNames(), ", ") + "),\n" +
+			"glyphs (unicode, ascii, nerd), mouse (on, off: mouse in the TUI) and the colours accent, text,\n" +
+			"danger, silver, mark, muted, line, panel, which override the theme. An empty value restores the default.\n" +
+			"The TUI changes all of them live under F2.",
+		Example: "szmelc config\nszmelc config elevate sudo\nszmelc config theme amber\nszmelc config accent '#105c5c'",
 		Args:    cobra.MaximumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fs := a.cfg.fields()
@@ -100,18 +153,10 @@ func (a *App) configCmd() *cobra.Command {
 				fmt.Fprintln(a.Out, *p)
 				return nil
 			}
-			if args[0] == "color" && args[1] != "" && args[1] != "auto" && args[1] != "always" && args[1] != "never" {
-				return errors.New("color must be auto, always or never")
-			}
-			*p = args[1]
-			b, err := json.MarshalIndent(a.cfg, "", "  ")
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(configPath()), 0o755); err != nil {
-				return err
-			}
-			return catalog.WriteFile(configPath(), append(b, '\n'), 0o644)
+			return a.SetOption(args[0], args[1])
 		},
 	}
 }
+
+// Palette returns the colour overrides from the config file.
+func (a *App) Palette() ui.Palette { return a.cfg.Palette }

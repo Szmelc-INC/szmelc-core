@@ -151,3 +151,25 @@ func Swatch(p Palette) string {
 	}
 	return b.String()
 }
+
+// Brand derives a whole dark palette from one colour, such as the official
+// colour of an operating system: dark fills, the colour itself for text
+// (lightened when too dark to read), a pale highlight and tinted greys.
+func Brand(hex string) Palette {
+	c, err := colorful.Hex(hex)
+	if err != nil {
+		return Default
+	}
+	if l, _, _ := c.Lab(); l < 0.55 {
+		c = c.BlendLab(colorful.Color{R: 1, G: 1, B: 1}, 0.55-l).Clamped()
+	}
+	mix := func(base string, t float64) string {
+		b, _ := colorful.Hex(base)
+		return b.BlendLab(c, t).Clamped().Hex()
+	}
+	return Palette{
+		Accent: mix("#000000", 0.55), Text: c.Hex(), Danger: "#e05a5a", Silver: mix("#c8c8c8", 0.12),
+		Mark: mix("#ffffff", 0.45), Muted: mix("#7a7a7a", 0.12), Line: mix("#1c1c1c", 0.12),
+		Panel: mix("#111111", 0.08), Bg: mix("#090909", 0.05),
+	}
+}

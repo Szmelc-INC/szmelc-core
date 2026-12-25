@@ -110,7 +110,7 @@ func (t *dashTab) head(w, drop int) []string {
 	if !logo {
 		return prefixAll(" ", info)
 	}
-	art := sysinfo.Logo(ui.G.Name == "ascii")
+	art := sysinfo.OSLogo(t.st.os, ui.G.Name == "ascii")
 	top := max(0, (len(info)-len(art))/2)
 	var out []string
 	for n := 0; n < max(len(info), len(art)+top); n++ {

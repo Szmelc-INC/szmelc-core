@@ -129,3 +129,19 @@ func TestSnapshot(t *testing.T) {
 	}
 	os.WriteFile(out, []byte(b.String()), 0o644)
 }
+
+func TestF12Toggle(t *testing.T) {
+	m := newModel(&Env{App: &cli.App{}})
+	if m.mode != modeSzmelc || m.has("dashboard") || !m.has("apps") {
+		t.Fatal("the Szmelc view must not carry the dashboard tabs")
+	}
+	n := len(m.all())
+	m.toggle()
+	if m.mode != modeOS || !m.has("dashboard") || m.has("apps") || len(m.all()) != n {
+		t.Fatalf("after F12: mode %d, tabs %d of %d", m.mode, len(m.all()), n)
+	}
+	m.goTab("apps")
+	if m.mode != modeSzmelc || m.cur().ID() != "apps" {
+		t.Errorf("goTab across modes: mode %d tab %s", m.mode, m.cur().ID())
+	}
+}

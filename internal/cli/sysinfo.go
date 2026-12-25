@@ -90,7 +90,7 @@ func (a *App) fetch(i *sysinfo.Info) {
 		}
 		return
 	}
-	logo := sysinfo.Logo(ui.G.Name == "ascii")
+	logo := sysinfo.OSLogo(sysinfo.Identify(), ui.G.Name == "ascii")
 	top := max(0, (len(info)-len(logo))/2)
 	for n := 0; n < max(len(info), len(logo)+top); n++ {
 		l := strings.Repeat(" ", sysinfo.LogoWidth)

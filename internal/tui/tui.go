@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/cli"
+	"github.com/Szmelc-INC/szmelc-core/internal/sysinfo"
 	"github.com/Szmelc-INC/szmelc-core/internal/ui"
 )
 
@@ -37,11 +39,27 @@ type overlayView interface {
 	view(m *model, w, h int, z *zones) string
 }
 
-type model struct {
-	env      *Env
+// The two views F12 switches between.
+const (
+	modeSzmelc = iota // Szmelc software, daemons, processes, tools
+	modeOS            // the dashboard of the operating system
+)
+
+// view is the tab carousel of one mode.
+type view struct {
 	sections []Section
 	sec      int
+	tab      []int
+}
+
+type model struct {
+	env      *Env
+	sections []Section // of the current mode
+	sec      int
 	tab      []int // selected tab per section
+	mode     int
+	other    view // the carousel of the mode not shown
+	os       sysinfo.OS
 	w, h     int
 	over     overlayView
 	flash    string
@@ -74,19 +92,54 @@ func newModel(env *Env) model {
 	}
 	m := model{env: env, w: 80, h: 24, z: &zones{}, host: host, mouse: env.App.Option("mouse") != "off",
 		bg: env.App.Option("background") != "off"}
+	m.os = sysinfo.Identify()
 	m.sections = []Section{
 		{ID: "szmelc", Title: "Szmelc", Tabs: []Tab{newAppsTab(env), newDaemonsTab(env), newProcsTab(env)}},
-		{ID: "system", Title: "System", Tabs: append(newSystemTabs(env), newToolsTab(env))},
+		{ID: "tools", Title: "Tools", Tabs: []Tab{newToolsTab(env)}},
 	}
 	m.tab = make([]int, len(m.sections))
+	m.other = view{sections: []Section{{ID: "system", Title: "System", Tabs: newSystemTabs(env)}}, tab: []int{0}}
 	return m
 }
 
+// toggle is F12: it swaps the Szmelc and the OS carousels and their colours.
+func (m *model) toggle() tea.Cmd {
+	off := m.cur().SetActive(false)
+	cur := view{m.sections, m.sec, m.tab}
+	m.sections, m.sec, m.tab = m.other.sections, m.other.sec, m.other.tab
+	m.other = cur
+	m.mode ^= 1
+	m.applyTheme()
+	return tea.Batch(off, m.cur().SetActive(true))
+}
+
+// applyTheme sets the colours of the current mode: the theme in the Szmelc
+// view; in the OS view dash-theme, by default the system's official colour.
+func (m *model) applyTheme() {
+	a := m.env.App
+	if m.mode == modeOS {
+		switch t := a.Option("dash-theme"); {
+		case t != "" && t != "os":
+			ui.Apply(t, ui.Palette{})
+			return
+		case m.os.Color != "":
+			ui.Use(ui.Brand(m.os.Color))
+			return
+		}
+	}
+	ui.Apply(a.Option("theme"), a.Palette())
+}
+
+// everySection lists the sections of both modes, the current one first.
+func (m model) everySection() []Section { return append(slices.Clone(m.sections), m.other.sections...) }
+
 func (m model) cur() Tab { return m.sections[m.sec].Tabs[m.tab[m.sec]] }
 
+// all is every tab of both modes: they all get the messages, so collections
+// that finish while their mode is hidden are not lost.
 func (m model) all() []Tab {
 	var t []Tab
-	for _, s := range m.sections {
+	for _, s := range m.everySection() {
 		t = append(t, s.Tabs...)
 	}
 	return t
@@ -127,8 +180,16 @@ func (m *model) step(d int) tea.Cmd {
 	return m.switchTo(s, t)
 }
 
-// goTab switches to the section or tab with that id.
+// goTab switches to the section or tab with that id, in either mode.
 func (m *model) goTab(id string) tea.Cmd {
+	if !m.has(id) {
+		for _, sec := range m.other.sections {
+			if sec.ID == id || slices.ContainsFunc(sec.Tabs, func(t Tab) bool { return t.ID() == id }) {
+				return tea.Batch(m.toggle(), m.goTab(id))
+			}
+		}
+		return nil
+	}
 	for s, sec := range m.sections {
 		if sec.ID == id {
 			return m.switchTo(s, m.tab[s])
@@ -140,6 +201,16 @@ func (m *model) goTab(id string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// has reports whether a section or tab of the current mode has that id.
+func (m model) has(id string) bool {
+	for _, sec := range m.sections {
+		if sec.ID == id || slices.ContainsFunc(sec.Tabs, func(t Tab) bool { return t.ID() == id }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -174,6 +245,10 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
 	if s == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if s == "f12" {
+		m.over = nil
+		return m, m.toggle()
 	}
 	if m.over != nil {
 		done, cmd := m.over.update(&m, k)
@@ -256,7 +331,14 @@ func (m model) zone(id string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-var globalKeys = [][2]string{{"f1", "F1 help"}, {"f2", "F2 settings"}, {":", ": commands"}}
+// globalKeys are the keycaps on the right of the header.
+func (m model) globalKeys() [][2]string {
+	f12 := "F12 OS"
+	if m.mode == modeOS {
+		f12 = "F12 Szmelc"
+	}
+	return [][2]string{{"f12", f12}, {"f1", "F1 help"}, {"f2", "F2 settings"}, {":", ": commands"}}
+}
 
 func (m model) View() string {
 	m.z.list = m.z.list[:0]
@@ -264,9 +346,13 @@ func (m model) View() string {
 	var b strings.Builder
 
 	// Line 0: logo, sections, global keys.
-	logo := " " + ui.Gradient("▓▒░ SZMELC CORE", ui.Current.Mark, ui.Current.Accent) + " " + ui.Muted.Render(cli.Version) + " "
+	name, ver := "SZMELC CORE", ui.Muted.Render(cli.Version)
+	if m.mode == modeOS {
+		name, ver = strings.ToUpper(or(m.os.Name, "System")), ui.Muted.Render("dashboard")
+	}
+	logo := " " + ui.Gradient("▓▒░ "+name, ui.Current.Mark, ui.Current.Accent) + " " + ver + " "
 	if ui.G.Name == "ascii" {
-		logo = " " + ui.Bold.Inherit(ui.Accent).Render("SZMELC CORE") + " " + ui.Muted.Render(cli.Version) + " "
+		logo = " " + ui.Bold.Inherit(ui.Accent).Render(name) + " " + ver + " "
 	}
 	x, line := lipgloss.Width(logo), logo
 	for i, s := range m.sections {
@@ -278,13 +364,13 @@ func (m model) View() string {
 		x = m.z.add(x, 0, seg, "sec:"+strconv.Itoa(i)) + 1
 		line += seg + " "
 	}
-	right := ""
-	for _, k := range globalKeys {
+	right, keys := "", m.globalKeys()
+	for _, k := range keys {
 		right += ui.Key.Render(k[1]) + " "
 	}
 	if gap := w - lipgloss.Width(line) - lipgloss.Width(right); gap >= 1 {
 		rx := lipgloss.Width(line) + gap
-		for _, k := range globalKeys {
+		for _, k := range keys {
 			rx = m.z.add(rx, 0, ui.Key.Render(k[1]), "key:"+k[0]) + 1
 		}
 		line += strings.Repeat(" ", gap) + right

@@ -1,4 +1,4 @@
-# github.com/Szmelc-INC/ultimate-tui v0.2.1
+# github.com/Szmelc-INC/ultimate-tui v0.2.2
 ## explicit; go 1.26.6
 github.com/Szmelc-INC/ultimate-tui/internal/config
 github.com/Szmelc-INC/ultimate-tui/internal/engine

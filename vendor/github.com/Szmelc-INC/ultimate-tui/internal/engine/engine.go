@@ -5,6 +5,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -624,7 +625,7 @@ func (m *Model) focusDir(d direction) {
 	}
 	cur := m.leaves[m.focus]
 	ccx, ccy := cur.x+cur.pw/2, cur.y+cur.ph/2
-	best, bestScore := -1, 1<<62
+	best, bestScore := -1, math.MaxInt
 	for i, lf := range m.leaves {
 		if i == m.focus {
 			continue

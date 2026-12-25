@@ -128,7 +128,7 @@ func newModel(env *Env) model {
 		start = env.App.Option("last-view")
 	}
 	if i := slices.Index(viewNames, start); i > 0 {
-		m.switchView(i)
+		m.show(i)
 	}
 	return m
 }
@@ -143,11 +143,17 @@ func (m *model) switchView(i int) tea.Cmd {
 		return nil
 	}
 	off := m.cur().SetActive(false)
+	m.show(i)
+	return tea.Batch(off, m.cur().SetActive(true))
+}
+
+// show makes view i current without (de)activating tabs: newModel uses it
+// before Init, which activates the first tab and runs what that returns.
+func (m *model) show(i int) {
 	m.views[m.mode] = view{m.sections, m.sec, m.tab}
 	m.mode = i
 	m.sections, m.sec, m.tab = m.views[i].sections, m.views[i].sec, m.views[i].tab
 	m.applyTheme()
-	return tea.Batch(off, m.cur().SetActive(true))
 }
 
 // applyTheme sets the colours of the current mode: the theme in the Szmelc

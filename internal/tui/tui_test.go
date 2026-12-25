@@ -225,8 +225,12 @@ func TestStartView(t *testing.T) {
 	if err := a.SetOption("start-view", "os"); err != nil {
 		t.Fatal(err)
 	}
-	if m := newModel(&Env{App: a}); m.mode != vOS || m.cur().ID() != "dashboard" {
+	m := newModel(&Env{App: a})
+	if m.mode != vOS || m.cur().ID() != "dashboard" {
 		t.Errorf("start-view os: view %d tab %s", m.mode, m.cur().ID())
+	}
+	if m.Init() == nil {
+		t.Error("start-view os: Init starts nothing, the dashboard would never collect")
 	}
 	a.SetOption("start-view", "last")
 	a.SetOption("last-view", "monitors")

@@ -114,7 +114,7 @@ func newMonitorTabs(dash Tab) []Tab {
 	files, _ := filepath.Glob(filepath.Join(configDir(), "monitors", "*.json"))
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".json")
-		tabs = append(tabs, &monitorTab{id: "monitor-" + name, title: name, path: f})
+		tabs = append(tabs, &monitorTab{id: "monitor-" + name, title: name, path: f, live: dash})
 	}
 	return tabs
 }

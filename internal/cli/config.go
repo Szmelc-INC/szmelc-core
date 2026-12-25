@@ -24,6 +24,8 @@ type config struct {
 	Elevate    string `json:"elevate,omitempty"`    // sudo, doas, run0, pkexec
 	Theme      string `json:"theme,omitempty"`      // see ui.Themes
 	DashTheme  string `json:"dash-theme,omitempty"` // os or a theme: colours of the F12 OS dashboard
+	StartView  string `json:"start-view,omitempty"` // szmelc, tools, monitors, os, last: the TUI's first view
+	LastView   string `json:"last-view,omitempty"`  // the view the TUI was closed in (start-view last)
 	Glyphs     string `json:"glyphs,omitempty"`     // unicode, ascii, nerd
 	Mouse      string `json:"mouse,omitempty"`      // on, off (TUI)
 	ui.Palette
@@ -35,6 +37,8 @@ var choices = map[string][]string{
 	"elevate":    {"sudo", "doas", "run0", "pkexec"},
 	"theme":      ui.ThemeNames(),
 	"dash-theme": append([]string{"os"}, ui.ThemeNames()...),
+	"start-view": {"szmelc", "tools", "monitors", "os", "last"},
+	"last-view":  {"szmelc", "tools", "monitors", "os"},
 	"glyphs":     ui.GlyphNames(),
 	"mouse":      {"on", "off"},
 	"truecolor":  {"auto", "on", "off"},
@@ -124,7 +128,8 @@ func (a *App) configCmd() *cobra.Command {
 			"become root: sudo, doas, run0, pkexec), theme (" + strings.Join(ui.ThemeNames(), ", ") + "),\n" +
 			"glyphs (unicode, ascii, nerd), mouse (on, off: mouse in the TUI), truecolor (auto, on, off: 24-bit\n" +
 			"colour or 256 colours), background (on, off: the TUI paints the theme background), dash-theme (os:\n" +
-			"the system's official colour, or a theme, for the F12 OS dashboard) and the colours\n" +
+			"the system's official colour, or a theme, for the F12 OS dashboard), start-view (szmelc, tools,\n" +
+			"monitors, os, or last: the view the TUI opens with) and the colours\n" +
 			"accent, text, danger, silver, mark, muted, line, panel, bg, which override the theme. An empty value restores the default.\n" +
 			"The TUI changes all of them live under F2.",
 		Example: "szmelc config\nszmelc config elevate sudo\nszmelc config theme amber\nszmelc config accent '#105c5c'",

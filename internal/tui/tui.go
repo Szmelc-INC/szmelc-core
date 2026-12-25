@@ -86,6 +86,9 @@ func Run(a *cli.App) error {
 	}
 	final, err := tea.NewProgram(m, opts...).Run()
 	if fm, ok := final.(model); ok {
+		if a.Option("start-view") == "last" && a.Option("last-view") != viewNames[fm.mode] {
+			_ = a.SetOption("last-view", viewNames[fm.mode])
+		}
 		for _, t := range fm.all() {
 			if c, ok := t.(interface{ Close() }); ok {
 				c.Close()
@@ -118,8 +121,20 @@ func newModel(env *Env) model {
 		one("system", "OS", sys...),
 	}
 	m.sections, m.sec, m.tab = m.views[0].sections, 0, m.views[0].tab
+	start := env.App.Option("start-view")
+	if env.App.View != "" {
+		start = env.App.View
+	} else if start == "last" {
+		start = env.App.Option("last-view")
+	}
+	if i := slices.Index(viewNames, start); i > 0 {
+		m.switchView(i)
+	}
 	return m
 }
+
+// viewNames are the views as the start-view option names them.
+var viewNames = []string{"szmelc", "tools", "monitors", "os"}
 
 // switchView shows view i (F9 to F12) with the tab it had last, in its colours.
 func (m *model) switchView(i int) tea.Cmd {

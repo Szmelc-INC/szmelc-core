@@ -108,7 +108,7 @@ func newMonitorTabs(dash Tab) []Tab {
 	tabs := []Tab{&monitorTab{id: "monitor", title: "Overview", builtin: over, path: monitorPath(), live: dash}}
 	if runtime.GOOS != "windows" {
 		tabs = append(tabs,
-			&monitorTab{id: "monitor-procs", title: "Processes", builtin: fullPane("processes", "for p in htop btop top; do command -v $p >/dev/null && exec $p; done")},
+			&monitorTab{id: "monitor-procs", title: "Processes", builtin: fullPane("processes", "for p in btop htop top; do command -v $p >/dev/null && exec $p; done")},
 			&monitorTab{id: "monitor-logs", title: "Logs", builtin: fullPane("journal", "command -v journalctl >/dev/null && exec journalctl -f -n 200 -o short || exec dmesg -w")})
 	}
 	files, _ := filepath.Glob(filepath.Join(configDir(), "monitors", "*.json"))

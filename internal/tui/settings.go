@@ -22,6 +22,7 @@ type setting struct {
 
 var settingsItems = []setting{
 	{opt: "theme", label: "Theme", desc: "colours of the CLI and TUI"},
+	{opt: "start-view", label: "Start view", desc: "the view the TUI opens with; last = where you left it"},
 	{opt: "dash-theme", label: "OS theme", desc: "colours of the F12 OS dashboard; os = the system's official colour"},
 	{opt: "glyphs", label: "Glyphs", desc: "unicode, plain ascii, or icons for Nerd Fonts"},
 	{opt: "color", label: "Colour", desc: "auto follows the terminal and NO_COLOR"},
@@ -63,6 +64,8 @@ func shown(opt, v string) string {
 		return "on"
 	case "dash-theme":
 		return "os"
+	case "start-view":
+		return "szmelc"
 	}
 	return "auto"
 }

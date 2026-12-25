@@ -130,6 +130,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .wrap { padding-top: 28px; }
   .cmd .c { display: none; }
   [role="tab"] { padding: 8px 10px; }
+  .wide { display: none; }
 }
 </style>
 </head>
@@ -147,7 +148,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
 <h2 id="try">Try it</h2>
 <div role="tablist" aria-label="Your system">
-  <button role="tab" type="button" id="tab-unix" aria-controls="pane-unix" aria-selected="true">Linux · macOS · FreeBSD</button>
+  <button role="tab" type="button" id="tab-unix" aria-controls="pane-unix" aria-selected="true">Linux<span class="wide"> · macOS · FreeBSD</span></button>
   <button role="tab" type="button" id="tab-windows" aria-controls="pane-windows" aria-selected="false" tabindex="-1">Windows</button>
   <button role="tab" type="button" id="tab-arch" aria-controls="pane-arch" aria-selected="false" tabindex="-1">Arch (SAUR)</button>
 </div>

@@ -31,7 +31,7 @@ func newPalette(m *model) *paletteView {
 	in.Placeholder = "command, tab or theme; or any szmelc command line"
 	in.Focus()
 	v := &paletteView{in: in}
-	for _, s := range m.sections {
+	for _, s := range m.everySection() {
 		for _, t := range s.Tabs {
 			id := t.ID()
 			v.all = append(v.all, command{"go " + id, "open the " + t.Title() + " tab (" + s.Title + ")", func(m *model) tea.Cmd { return m.goTab(id) }})
@@ -48,6 +48,7 @@ func newPalette(m *model) *paletteView {
 		command{"config", "all settings (szmelc config)", run("config")},
 		command{"shell", "add szmelc programs to PATH", run("shell")},
 		command{"version", "this program and the newest release", run("version")},
+		command{"os", "F12: switch between the Szmelc view and the OS dashboard", func(m *model) tea.Cmd { return m.toggle() }},
 		command{"help", "F1: help for this tab", func(m *model) tea.Cmd { m.over = newHelp(m); return nil }},
 		command{"settings", "F2: settings and control panel", func(m *model) tea.Cmd { m.over = newSettings(); return nil }},
 		command{"quit", "leave the TUI", func(*model) tea.Cmd { return tea.Quit }},

@@ -68,6 +68,9 @@ func Merge(p, base Palette) Palette {
 // colour mode. The TUI uses it to change themes live.
 func Apply(theme string, p Palette) { build(Merge(p, ThemeNamed(theme).Palette)) }
 
+// Use switches the styles to a whole palette, such as one made by Brand.
+func Use(p Palette) { build(Merge(p, Default)) }
+
 // Setup applies the colour mode (auto, always, never), the truecolor mode
 // (auto, on, off: off falls back to 256 colours), the theme and the palette
 // overrides.

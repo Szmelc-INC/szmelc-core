@@ -22,6 +22,7 @@ type setting struct {
 
 var settingsItems = []setting{
 	{opt: "theme", label: "Theme", desc: "colours of the CLI and TUI"},
+	{opt: "dash-theme", label: "OS theme", desc: "colours of the F12 OS dashboard; os = the system's official colour"},
 	{opt: "glyphs", label: "Glyphs", desc: "unicode, plain ascii, or icons for Nerd Fonts"},
 	{opt: "color", label: "Colour", desc: "auto follows the terminal and NO_COLOR"},
 	{opt: "truecolor", label: "Truecolor", desc: "24-bit colour; off falls back to 256 colours, auto asks the terminal"},
@@ -60,6 +61,8 @@ func shown(opt, v string) string {
 		return ui.GlyphSets[0].Name
 	case "mouse", "background":
 		return "on"
+	case "dash-theme":
+		return "os"
 	}
 	return "auto"
 }
@@ -86,6 +89,9 @@ func apply(m *model, it setting, next string) tea.Cmd {
 	switch it.opt {
 	case "theme", "color", "truecolor":
 		ui.Setup(a.Option("color"), a.Option("truecolor"), a.Option("theme"), a.Palette(), os.Stdout)
+		m.applyTheme()
+	case "dash-theme":
+		m.applyTheme()
 	case "background":
 		m.bg = next != "off"
 	case "glyphs":

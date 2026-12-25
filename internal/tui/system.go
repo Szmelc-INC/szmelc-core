@@ -17,7 +17,7 @@ import (
 // They share one collection: the dashboard tab receives the messages and
 // keeps it current, the section tabs only draw it.
 func newSystemTabs(env *Env) []Tab {
-	st := &sysState{env: env, cpu: -1}
+	st := &sysState{env: env, cpu: -1, os: sysinfo.Identify()}
 	return []Tab{
 		&dashTab{st: st},
 		&sysTab{st: st, id: "hardware", title: "Hardware"},
@@ -44,6 +44,7 @@ type (
 
 // sysState is the collected info shared by the System tabs.
 type sysState struct {
+	os      sysinfo.OS
 	env     *Env
 	info    *sysinfo.Info
 	gen     int // collection; stale results are dropped

@@ -19,6 +19,7 @@ const globalHelp = `
 
 | Key | Action |
 |---|---|
+| F12 | switch between the Szmelc view and the OS dashboard (its own tabs and the system's colours) |
 | F1, ? | this help, about the tab you are looking at |
 | F2, , | settings and control panel |
 | :, ctrl+p | command palette; type any szmelc command too |

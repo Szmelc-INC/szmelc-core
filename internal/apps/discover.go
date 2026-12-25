@@ -248,10 +248,14 @@ func availableOn(a *catalog.App, goos string) bool {
 	if !a.RunsOn(goos) {
 		return false
 	}
-	// Elsewhere an app without a recipe may still come as a package; Windows
+	// Without a recipe an app exists only as an Arch package, whatever its os
+	// list says, so only Linux can have it (the Pages site agrees). Windows
 	// has only what Core can build or download: Go, scripts, and C apps that
 	// say they run there (their programs come from a release).
-	return goos != "windows" || a.Build != nil && known(a.Build.Type)
+	if a.Build == nil {
+		return goos == "linux"
+	}
+	return goos != "windows" || known(a.Build.Type)
 }
 
 // known says whether this version of Core can handle a build type.

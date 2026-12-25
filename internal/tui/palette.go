@@ -51,6 +51,7 @@ func newPalette(m *model) *paletteView {
 		command{"view szmelc", "F9: Szmelc apps, daemons, processes", func(m *model) tea.Cmd { return m.switchView(vSzmelc) }},
 		command{"view tools", "F10: package managers, repositories, tools", func(m *model) tea.Cmd { return m.switchView(vTools) }},
 		command{"view monitors", "F11: ULTIMATE TUI monitors", func(m *model) tea.Cmd { return m.switchView(vMonitors) }},
+		command{"reload monitors", "read the F11 layouts again", func(m *model) tea.Cmd { return m.reloadMonitors() }},
 		command{"view os", "F12: the OS dashboard", func(m *model) tea.Cmd { return m.switchView(vOS) }},
 		command{"help", "F1: help for this tab", func(m *model) tea.Cmd { m.over = newHelp(m); return nil }},
 		command{"settings", "F2: settings and control panel", func(m *model) tea.Cmd { m.over = newSettings(); return nil }},

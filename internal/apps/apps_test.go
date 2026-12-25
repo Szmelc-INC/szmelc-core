@@ -137,7 +137,7 @@ func TestPutSelfLeavesOtherPrograms(t *testing.T) {
 	}
 }
 
-func TestAvailableOnWindows(t *testing.T) {
+func TestAvailableOn(t *testing.T) {
 	goApp := &catalog.App{Build: &catalog.Build{Type: "go"}}
 	for _, c := range []struct {
 		app  *catalog.App
@@ -153,6 +153,12 @@ func TestAvailableOnWindows(t *testing.T) {
 		{&catalog.App{}, "windows", false},
 		{&catalog.App{}, "linux", true},
 		{&catalog.App{OS: []string{"linux"}}, "darwin", false},
+		// no recipe = only an Arch package: Linux only, whatever os says (T-0078)
+		{&catalog.App{}, "darwin", false},
+		{&catalog.App{}, "freebsd", false},
+		{&catalog.App{OS: []string{"darwin"}}, "darwin", false},
+		{&catalog.App{Build: &catalog.Build{Type: "go"}}, "darwin", true},
+		{&catalog.App{Build: &catalog.Build{Type: "rust"}}, "freebsd", true},
 	} {
 		if got := availableOn(c.app, c.goos); got != c.want {
 			t.Errorf("%+v on %s: %v", c.app, c.goos, got)

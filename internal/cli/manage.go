@@ -69,9 +69,11 @@ func (a *App) installCmd() *cobra.Command {
 				if arch && !source {
 					hint = true
 				}
-				for _, t := range apps.BuildTools(app) {
-					if !platform.Has(t) && !slices.Contains(tools, t) {
-						tools = append(tools, t)
+				if a.release(app) == nil { // ready programs need no build tools
+					for _, t := range apps.BuildTools(app) {
+						if !platform.Has(t) && !slices.Contains(tools, t) {
+							tools = append(tools, t)
+						}
 					}
 				}
 				steps = append(steps, a.buildStep(st, app))
@@ -121,11 +123,24 @@ func tilde(p string) string {
 	return p
 }
 
+// release is the release Core will install the app from instead of building
+// it, or nil.
+func (a *App) release(app *catalog.App) *apps.Release {
+	if !apps.PreferRelease(app) {
+		return nil
+	}
+	return apps.FindRelease(a.ctx, app)
+}
+
 func (a *App) buildStep(st *apps.State, app *catalog.App) step {
+	text := fmt.Sprintf("build %s from %s into %s", app.Name, app.URL(), tilde(apps.BinDir()))
+	if rel := a.release(app); rel != nil {
+		text = fmt.Sprintf("download %s %s from %s into %s", app.Name, rel.Tag, app.URL(), tilde(apps.BinDir()))
+	}
 	return step{
-		text: fmt.Sprintf("build %s from %s into %s", app.Name, app.URL(), tilde(apps.BinDir())),
+		text: text,
 		run: func() error {
-			a.say("%s", ui.Muted.Render("building "+app.Name+" ..."))
+			a.say("%s", ui.Muted.Render("installing "+app.Name+" ..."))
 			r, err := apps.Install(a.ctx, st, app, a.Err)
 			if err != nil {
 				return fmt.Errorf("%s: %w", app.Name, err)

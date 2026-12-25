@@ -50,6 +50,19 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 		return old, err
 	}
 
+	// Ready programs from a release, when Core would rather not build: no git,
+	// no Go toolchain needed.
+	if PreferRelease(a) {
+		if rel := FindRelease(ctx, a); rel != nil {
+			fmt.Fprintf(log, "downloading %s %s\n", a.Name, rel.Tag)
+			if err := fetchRelease(ctx, rel, a, out); err != nil {
+				return old, err
+			}
+			r := Record{Repo: a.Repo, Tag: rel.Tag, Version: strings.TrimPrefix(rel.Tag, "v"), Bins: a.Programs(), Off: old.Off}
+			return finish(st, a, old, had, tmp, out, r)
+		}
+	}
+
 	run := func(c *exec.Cmd) error {
 		c.Stdout, c.Stderr = log, log
 		if err := c.Run(); err != nil {
@@ -105,6 +118,12 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 		}
 	}
 
+	return finish(st, a, old, had, tmp, out, r)
+}
+
+// finish puts the programs in out in place of the app's old ones and links
+// them. The old directory is restored when the swap fails.
+func finish(st *State, a *catalog.App, old Record, had bool, tmp, out string, r Record) (Record, error) {
 	// Swap directories; put the old one back when the second rename fails.
 	dir, bak := appDir(a.Name), filepath.Join(tmp, "old")
 	if err := os.Rename(dir, bak); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -117,6 +136,7 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 	if had {
 		unlink(old.Bins)
 	}
+	var err error
 	if !r.Off {
 		err = link(a.Name, r.Bins)
 	}

@@ -1,15 +1,10 @@
 package apps
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"debug/buildinfo"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -107,28 +102,7 @@ func DownloadSelf(ctx context.Context, version string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := catalog.Get(ctx, base+Asset())
-	if err != nil {
-		return nil, err
-	}
-	want := ""
-	for _, l := range strings.Split(string(sums), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && strings.TrimPrefix(f[1], "*") == Asset() {
-			want = f[0]
-		}
-	}
-	got := sha256.Sum256(b)
-	if want != hex.EncodeToString(got[:]) {
-		return nil, fmt.Errorf("%s: checksum does not match SHA256SUMS", Asset())
-	}
-	if !strings.HasSuffix(Asset(), ".gz") {
-		return b, nil
-	}
-	z, err := gzip.NewReader(bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	return io.ReadAll(z)
+	return fetchChecked(ctx, base, Asset(), sums)
 }
 
 // CheckTarget refuses to overwrite a different program.

@@ -120,3 +120,22 @@ func TestPacmanUpdate(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestMonitorNewList(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if out, err := run("monitor", "new", "rig"); err != nil || !strings.Contains(out, "rig.json") {
+		t.Fatalf("monitor new: %v %s", err, out)
+	}
+	if _, err := run("monitor", "new", "rig"); err == nil {
+		t.Error("monitor new overwrote an existing layout")
+	}
+	if _, err := run("monitor", "new", "../evil"); err == nil {
+		t.Error("monitor new accepted a path as a name")
+	}
+	if out, _ := run("monitor", "list"); !strings.Contains(out, "rig") {
+		t.Errorf("monitor list: %s", out)
+	}
+	if _, err := run("tui", "nope"); err == nil || !strings.Contains(err.Error(), "unknown view") {
+		t.Errorf("tui with a bad view: %v", err)
+	}
+}

@@ -40,7 +40,8 @@
       $env:SZMELC_SESSION = '1'
       try { & $exe @args } finally { Remove-Item Env:SZMELC_SESSION -ErrorAction SilentlyContinue }
     }
-    if ((Test-Path $installed) -and (($env:Path -split ';') -notcontains $bin)) { $env:Path = "$env:Path;$bin" }
+    # Commands of apps Core installed live there too, also while szmelc itself is temporary.
+    if ((Test-Path $bin) -and (($env:Path -split ';') -notcontains $bin)) { $env:Path = "$env:Path;$bin" }
   }.GetNewClosure()
   Set-Item Function:global:szmelc $run
   Write-Host "$(& $exe --version) is ready in this session. Try: szmelc   Keep it: szmelc install --user"

@@ -69,6 +69,9 @@ func (a *App) installCmd() *cobra.Command {
 				if arch && !source {
 					hint = true
 				}
+				if apps.NeedsRelease(app) && a.release(app) == nil {
+					return fmt.Errorf("%s has no release for %s/%s yet", app.Name, runtime.GOOS, runtime.GOARCH)
+				}
 				if a.release(app) == nil { // ready programs need no build tools
 					for _, t := range apps.BuildTools(app) {
 						if !platform.Has(t) && !slices.Contains(tools, t) {
@@ -411,8 +414,8 @@ func (a *App) uninstallSelf() error {
 	default:
 		steps = []step{{argv: p.AsRoot("rm", "--", self)}}
 	}
-	if f, on := shellHook(); on {
-		steps = append([]step{{text: "remove the szmelc block from " + tilde(f), run: func() error { return setShellHook(false) }}}, steps...)
+	if _, on := shellHook(); on {
+		steps = append([]step{{text: "remove the szmelc block from " + hookPlaces(), run: func() error { return setShellHook(false) }}}, steps...)
 	}
 	// The PATH entry stays while apps built by Core still live in that directory.
 	if bin := apps.BinDir(); len(st.Apps) == 0 && apps.UserPathHas(bin) {
@@ -449,17 +452,23 @@ func (a *App) switchCmd(verb string) *cobra.Command {
 		},
 		RunE: func(_ *cobra.Command, args []string) error {
 			if args[0] == "shell" {
-				f, on := shellHook()
+				_, on := shellHook()
 				want := verb == "on" || verb == "toggle" && !on
 				if on == want {
 					a.ok("shell extras are already %s", onOff(on))
 					return nil
 				}
-				text := "add the szmelc block to " + tilde(f)
+				text := "add the szmelc block to " + hookPlaces()
 				if !want {
-					text = "remove the szmelc block from " + tilde(f)
+					text = "remove the szmelc block from " + hookPlaces()
 				}
-				err := a.perform("Shell extras", []step{{text: text, run: func() error { return setShellHook(want) }}})
+				steps := []step{{text: text, run: func() error { return setShellHook(want) }}}
+				if want && shellKind() == "pwsh" { // a profile is a script: PowerShell must be allowed to run it
+					for _, ps := range apps.PowerShellsWithoutScripts() {
+						steps = append(steps, step{argv: []string{ps, "-NoLogo", "-NoProfile", "-Command", "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force"}})
+					}
+				}
+				err := a.perform("Shell extras", steps)
 				if err == nil && !a.DryRun {
 					a.ok("shell extras are %s, from the next shell on", onOff(want))
 				}

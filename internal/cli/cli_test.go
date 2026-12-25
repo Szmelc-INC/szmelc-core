@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -71,6 +72,9 @@ func TestGapOfARenamedPackage(t *testing.T) {
 }
 
 func TestShellHookKeepsTheRestAndLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the home directory comes from USERPROFILE there, and links need extra rights")
+	}
 	h := t.TempDir()
 	t.Setenv("HOME", h)
 	t.Setenv("SHELL", "/bin/zsh")

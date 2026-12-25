@@ -1,8 +1,12 @@
 package apps
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -62,14 +66,14 @@ func TestBrokenStateIsNotOverwritten(t *testing.T) {
 func TestSwitchAndRemove(t *testing.T) {
 	sandbox(t)
 	st, _ := LoadState()
-	put(t, filepath.Join(appDir("foo"), "foo"), "#!/bin/sh\n")
+	put(t, filepath.Join(appDir("foo"), names("foo")[0]), "#!/bin/sh\n")
 	if err := link("foo", []string{"foo"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.set("foo", &Record{Bins: []string{"foo"}}); err != nil {
 		t.Fatal(err)
 	}
-	p := filepath.Join(BinDir(), "foo")
+	p := filepath.Join(BinDir(), names("foo")[0])
 	here := func() bool { _, err := os.Stat(p); return err == nil }
 	for _, on := range []bool{false, true} {
 		if err := Switch(st, "foo", on); err != nil || here() != on || st.Apps["foo"].Off == on {
@@ -142,7 +146,10 @@ func TestAvailableOnWindows(t *testing.T) {
 	}{
 		{goApp, "windows", true},
 		{&catalog.App{Build: &catalog.Build{Type: "go"}, OS: []string{"linux"}}, "windows", false},
-		{&catalog.App{Build: &catalog.Build{Type: "copy"}}, "windows", false},
+		{&catalog.App{Build: &catalog.Build{Type: "copy"}}, "windows", true},
+		{&catalog.App{Build: &catalog.Build{Type: "tree"}}, "windows", true},
+		{&catalog.App{Build: &catalog.Build{Type: "make"}, OS: []string{"linux", "windows"}}, "windows", true},
+		{&catalog.App{Build: &catalog.Build{Type: "rust"}}, "windows", false},
 		{&catalog.App{}, "windows", false},
 		{&catalog.App{}, "linux", true},
 		{&catalog.App{OS: []string{"linux"}}, "darwin", false},
@@ -171,5 +178,86 @@ func TestUserPathList(t *testing.T) {
 	}
 	if v, rm := pathWithout(`C:\a`, dir, id); rm || v != `C:\a` {
 		t.Errorf("remove missing: %q", v)
+	}
+}
+
+func TestProgramFiles(t *testing.T) {
+	bash := func() (string, error) { return `C:\Git\bin\bash.exe`, nil }
+	noBash := func() (string, error) { return "", errors.New("no bash") }
+	final := `C:\Users\x\AppData\Local\szmelc-core\apps\foo`
+	cases := []struct {
+		goos, src, data, script string
+		want                    map[string]string // name -> part of its content
+		fail                    bool
+	}{
+		{goos: "linux", src: "foo.sh", data: "#!/bin/sh\n", want: map[string]string{"foo": "#!/bin/sh\n"}},
+		{goos: "linux", src: "foo.sh", data: "#!/bin/sh\n", script: "/a/tree/foo.sh", want: map[string]string{"foo": "exec '/a/tree/foo.sh' \"$@\""}},
+		{goos: "windows", src: "dvd", data: "MZ\x90", want: map[string]string{"foo.exe": "MZ"}},
+		{goos: "windows", src: "x.ps1", data: "Write-Host", want: map[string]string{"foo.ps1": "Write-Host", "foo.cmd": `-File "` + final + `\foo.ps1" %*`}},
+		{goos: "windows", src: "main.ps1", data: "Write-Host", script: final + `\tree\main.ps1`, want: map[string]string{"foo.cmd": `ExecutionPolicy Bypass -File "` + final + `\tree\main.ps1" %*`}},
+		{goos: "windows", src: "foo", data: "#!/usr/bin/env bash\n", want: map[string]string{"foo": "#!", "foo.cmd": `"C:\Git\bin\bash.exe" "` + final + `\foo" %*`}},
+		{goos: "windows", src: "go.bat", data: "@echo hi", want: map[string]string{"foo.cmd": "@echo hi"}},
+		{goos: "windows", src: "foo.py", data: "#!/usr/bin/env python3\n", fail: true},
+		{goos: "windows", src: "foo.txt", data: "hello", fail: true},
+	}
+	for _, c := range cases {
+		got, err := programFiles(c.goos, "foo", c.src, []byte(c.data), final, c.script, bash)
+		if (err != nil) != c.fail {
+			t.Errorf("%s %s: error %v", c.goos, c.src, err)
+			continue
+		}
+		if len(got) != len(c.want) {
+			t.Errorf("%s %s: files %v", c.goos, c.src, got)
+		}
+		for n, part := range c.want {
+			if !strings.Contains(string(got[n]), part) {
+				t.Errorf("%s %s: %s = %q, want %q in it", c.goos, c.src, n, got[n], part)
+			}
+		}
+	}
+	if _, err := programFiles("windows", "foo", "foo", []byte("#!/bin/bash\n"), final, "", noBash); err == nil {
+		t.Error("a bash script without bash was accepted")
+	}
+	l := string(launcher("foo", `"100%.exe"`))
+	if !strings.Contains(l, "\r\n") || !strings.HasSuffix(l, "exit /b %errorlevel%\r\n") || cmdQuote("100%") != `"100%%"` {
+		t.Errorf("launcher %q", l)
+	}
+}
+
+// A tree app keeps its whole clone; its command is a launcher that runs the
+// script inside, so the script finds the files next to it.
+func TestInstallTree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git")
+	}
+	h := sandbox(t)
+	repo := filepath.Join(h, "repo")
+	put(t, filepath.Join(repo, "tool"), "#!/bin/sh\ncat \"$(dirname \"$0\")/data.txt\"\n")
+	put(t, filepath.Join(repo, "data.txt"), "from the tree\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+repo+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/o/tool.git")
+	st, err := LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &catalog.App{Name: "tool", Repo: "o/tool", Build: &catalog.Build{Type: "tree", Out: map[string]string{"tool": "tool"}}}
+	if _, err := Install(context.Background(), st, a, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(filepath.Join(BinDir(), "tool")).CombinedOutput()
+	if err != nil || string(out) != "from the tree\n" {
+		t.Fatalf("tool: %v %q", err, out)
+	}
+	if err := Remove(st, "tool"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(BinDir(), "tool")); err == nil {
+		t.Error("the command is still there")
 	}
 }

@@ -42,8 +42,8 @@ func envOr(k, d string) string {
 
 // Build says how to get programs out of a source checkout.
 type Build struct {
-	Type string            `json:"type"` // go, copy, make, cc
-	Out  map[string]string `json:"out"`  // program -> Go package, script, make output or C file
+	Type string            `json:"type"` // go, copy, make, cc, tree (the whole clone stays, out names scripts in it)
+	Out  map[string]string `json:"out"`  // program -> Go package, script, make output, C file or script in the tree
 }
 
 // App is one piece of Szmelc software.

@@ -36,7 +36,7 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
 | `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
 | `szmelc repo add saur` | adds the signed pacman repository |
-| `szmelc config`, `shell`, `completion` | settings, shell extras, completions |
+| `szmelc config`, `shell`, `completion` | settings, shell extras (sh, fish, PowerShell), completions |
 
 Every command that changes something first prints the exact commands and asks. `--dry-run` only prints, `--yes` does not ask, `--json` is for scripts.
 
@@ -45,6 +45,7 @@ Every command that changes something first prints the exact commands and asks. `
 - **Where from.** On Arch with SAUR set up, the signed package. Everywhere else the app is built from its Git repository into `~/.local/share/szmelc-core` and linked into `~/.local/bin`. Missing build tools come from the system's package manager, as part of the plan you confirm.
 - **What is installed.** Installed packages, builds made by Core, and programs in PATH. Files are read, never run: Go binaries are recognised by their module path, scripts by mentioning Szmelc. A program that only shares the name is ignored.
 - **What is newer.** Versions are ordered exactly like pacman's `vercmp` does. When only a commit is known and it is not the newest one, Core says "different commit" instead of guessing.
+- **Windows.** Go apps and C apps come ready from their releases. Scripts get a `.cmd` launcher in the bin directory: shell scripts run in Git for Windows' bash, PowerShell scripts with `-ExecutionPolicy Bypass`. `szmelc on shell` writes the extras into both PowerShell profiles and offers to allow local scripts for your user (`RemoteSigned`) when PowerShell would refuse to load a profile.
 - **What it will not do.** Replace a command it did not install, even one called `szmelc`.
 
 Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.io/szmelc-core/catalog.json) here (what exists and how to build it) and SAUR's `packages.json` (newest versions). They are cached for an hour, and a built-in copy works offline.
@@ -55,6 +56,6 @@ Two static files hold all the data: [`catalog.json`](https://szmelc-inc.github.i
 
 ## Work on it
 
-`make check` is the gate: formatting, vet, tests, and completions. To add an app, add a record to `internal/catalog/catalog.json` and run `make docs`; for a Go app, `scripts/osmatrix` then builds it for every system and fills in `os` (set `"pin_os": true` to keep a hand-written one). To support another package manager, add a row to the table in `internal/platform/managers.go`. To release, change `version` in `flake.nix` in a pull request, then run `saur bump` and `scripts/release --publish` on main. The version comes from the tag ([the rules](https://github.com/Szmelc-INC/SAUR#names-and-versions)).
+`make check` is the gate: formatting, vet, tests, and completions. To add an app, add a record to `internal/catalog/catalog.json` and run `make docs`. Build types: `go`, `cc`, `make` (Core copies the named output), `copy` (one script), `tree` (the whole clone stays, `out` names the scripts in it that become commands); for a Go app, `scripts/osmatrix` then builds it for every system and fills in `os` (set `"pin_os": true` to keep a hand-written one). To support another package manager, add a row to the table in `internal/platform/managers.go`. To release, change `version` in `flake.nix` in a pull request, then run `saur bump` and `scripts/release --publish` on main. The version comes from the tag ([the rules](https://github.com/Szmelc-INC/SAUR#names-and-versions)).
 
 Windows, macOS and FreeBSD builds compile and pass `go vet`, but only Linux has been tested on real systems (Arch, Debian, Ubuntu, Fedora, openSUSE, Alpine).

@@ -70,7 +70,7 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 		}
 		return nil
 	}
-	if err := run(git(ctx, "", "clone", "--quiet", "--filter=blob:none", a.URL()+".git", src)); err != nil {
+	if err := run(git(ctx, "", "clone", "--quiet", "--filter=blob:none", "--config", "core.autocrlf=false", a.URL()+".git", src)); err != nil {
 		return old, err
 	}
 	rev, err := git(ctx, src, "rev-parse", "HEAD").Output()
@@ -100,10 +100,18 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 			c.Env = append(os.Environ(), "CGO_ENABLED=0")
 		case "cc":
 			c = exec.CommandContext(ctx, "cc", "-O2", "-o", dst, from)
-		case "copy", "make":
+		case "copy", "make", "tree":
 			b, err := os.ReadFile(filepath.Join(src, from))
+			if err != nil {
+				return old, err
+			}
+			script := "" // copy and make: the program is copied out of the clone
+			if a.Build.Type == "tree" {
+				script = filepath.Join(appDir(a.Name), "tree", from)
+			}
+			files, err := programFiles(runtime.GOOS, bin, a.Build.Out[bin], b, appDir(a.Name), script, findBash)
 			if err == nil {
-				err = os.WriteFile(dst, b, 0o755)
+				err = writeFiles(out, files)
 			}
 			if err != nil {
 				return old, err
@@ -118,6 +126,11 @@ func Install(ctx context.Context, st *State, a *catalog.App, log io.Writer) (Rec
 		}
 	}
 
+	if a.Build.Type == "tree" { // the whole clone stays: the programs need the files around them
+		if err := os.Rename(src, filepath.Join(out, "tree")); err != nil {
+			return old, err
+		}
+	}
 	return finish(st, a, old, had, tmp, out, r)
 }
 
@@ -189,9 +202,11 @@ func ours(p string) bool {
 
 // linkable refuses to replace a command that belongs to something else.
 func linkable(bin string) error {
-	p := filepath.Join(BinDir(), exe(bin))
-	if _, err := os.Lstat(p); err == nil && !ours(p) {
-		return fmt.Errorf("%s already exists and was not installed by szmelc; move it away first", p)
+	for _, n := range names(bin) {
+		p := filepath.Join(BinDir(), n)
+		if _, err := os.Lstat(p); err == nil && !ours(p) {
+			return fmt.Errorf("%s already exists and was not installed by szmelc; move it away first", p)
+		}
 	}
 	return nil
 }
@@ -205,22 +220,32 @@ func link(name string, bins []string) error {
 	if err := os.MkdirAll(BinDir(), 0o755); err != nil {
 		return err
 	}
+	unlink(bins)
 	for _, b := range bins {
-		p, target := filepath.Join(BinDir(), exe(b)), filepath.Join(appDir(name), exe(b))
-		_ = os.Remove(p)
-		if runtime.GOOS != "windows" {
-			if err := os.Symlink(target, p); err != nil {
+		found := false
+		for _, n := range names(b) {
+			p, target := filepath.Join(BinDir(), n), filepath.Join(appDir(name), n)
+			if _, err := os.Stat(target); err != nil {
+				continue
+			}
+			found = true
+			if runtime.GOOS != "windows" {
+				if err := os.Symlink(target, p); err != nil {
+					return err
+				}
+				continue
+			}
+			// Symbolic links need extra rights on Windows: copy and leave a marker.
+			data, err := os.ReadFile(target)
+			if err == nil {
+				err = errors.Join(os.WriteFile(p, data, 0o755), os.WriteFile(p+".szmelc-core", nil, 0o644))
+			}
+			if err != nil {
 				return err
 			}
-			continue
 		}
-		// Symbolic links need extra rights on Windows: copy and leave a marker.
-		data, err := os.ReadFile(target)
-		if err == nil {
-			err = errors.Join(os.WriteFile(p, data, 0o755), os.WriteFile(p+".szmelc-core", nil, 0o644))
-		}
-		if err != nil {
-			return err
+		if !found {
+			return fmt.Errorf("%s: program %s is missing from %s", name, b, appDir(name))
 		}
 	}
 	return nil
@@ -228,9 +253,11 @@ func link(name string, bins []string) error {
 
 func unlink(bins []string) {
 	for _, b := range bins {
-		if p := filepath.Join(BinDir(), exe(b)); ours(p) {
-			_ = os.Remove(p)
-			_ = os.Remove(p + ".szmelc-core")
+		for _, n := range names(b) {
+			if p := filepath.Join(BinDir(), n); ours(p) {
+				_ = os.Remove(p)
+				_ = os.Remove(p + ".szmelc-core")
+			}
 		}
 	}
 }

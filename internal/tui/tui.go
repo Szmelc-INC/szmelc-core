@@ -47,6 +47,7 @@ type model struct {
 	flash    string
 	danger   bool
 	mouse    bool
+	bg       bool   // paint the theme background
 	z        *zones // clickable areas of the last frame
 	host     string
 }
@@ -71,7 +72,8 @@ func newModel(env *Env) model {
 	if user != "" {
 		host = user + "@" + host
 	}
-	m := model{env: env, w: 80, h: 24, z: &zones{}, host: host, mouse: env.App.Option("mouse") != "off"}
+	m := model{env: env, w: 80, h: 24, z: &zones{}, host: host, mouse: env.App.Option("mouse") != "off",
+		bg: env.App.Option("background") != "off"}
 	m.sections = []Section{
 		{ID: "szmelc", Title: "Szmelc", Tabs: []Tab{newAppsTab(env), newDaemonsTab(env), newProcsTab(env)}},
 		{ID: "system", Title: "System", Tabs: append(newSystemTabs(env), newToolsTab(env))},
@@ -349,6 +351,9 @@ func (m model) View() string {
 		for _, c := range oz.list {
 			m.z.list = append(m.z.list, zone{c.x0 + ox, c.x1 + ox, c.y + oy, c.id})
 		}
+	}
+	if m.bg {
+		out = ui.Paint(out, w)
 	}
 	return out
 }

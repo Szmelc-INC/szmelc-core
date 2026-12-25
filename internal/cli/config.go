@@ -18,21 +18,25 @@ import (
 )
 
 type config struct {
-	Color   string `json:"color,omitempty"`   // auto, always, never
-	Elevate string `json:"elevate,omitempty"` // sudo, doas, run0, pkexec
-	Theme   string `json:"theme,omitempty"`   // see ui.Themes
-	Glyphs  string `json:"glyphs,omitempty"`  // unicode, ascii, nerd
-	Mouse   string `json:"mouse,omitempty"`   // on, off (TUI)
+	Color      string `json:"color,omitempty"`      // auto, always, never
+	Truecolor  string `json:"truecolor,omitempty"`  // auto, on, off (256 colours)
+	Background string `json:"background,omitempty"` // on, off (TUI paints the theme background)
+	Elevate    string `json:"elevate,omitempty"`    // sudo, doas, run0, pkexec
+	Theme      string `json:"theme,omitempty"`      // see ui.Themes
+	Glyphs     string `json:"glyphs,omitempty"`     // unicode, ascii, nerd
+	Mouse      string `json:"mouse,omitempty"`      // on, off (TUI)
 	ui.Palette
 }
 
 // choices are the allowed values of the options that have a fixed set.
 var choices = map[string][]string{
-	"color":   {"auto", "always", "never"},
-	"elevate": {"sudo", "doas", "run0", "pkexec"},
-	"theme":   ui.ThemeNames(),
-	"glyphs":  ui.GlyphNames(),
-	"mouse":   {"on", "off"},
+	"color":      {"auto", "always", "never"},
+	"elevate":    {"sudo", "doas", "run0", "pkexec"},
+	"theme":      ui.ThemeNames(),
+	"glyphs":     ui.GlyphNames(),
+	"mouse":      {"on", "off"},
+	"truecolor":  {"auto", "on", "off"},
+	"background": {"on", "off"},
 }
 
 // Choices returns the allowed values of an option, or nil for free text.
@@ -116,8 +120,9 @@ func (a *App) configCmd() *cobra.Command {
 		Short: "Show or change settings",
 		Long: "Show or change settings. Options: color (auto, always, never), elevate (the command used to\n" +
 			"become root: sudo, doas, run0, pkexec), theme (" + strings.Join(ui.ThemeNames(), ", ") + "),\n" +
-			"glyphs (unicode, ascii, nerd), mouse (on, off: mouse in the TUI) and the colours accent, text,\n" +
-			"danger, silver, mark, muted, line, panel, which override the theme. An empty value restores the default.\n" +
+			"glyphs (unicode, ascii, nerd), mouse (on, off: mouse in the TUI), truecolor (auto, on, off: 24-bit\n" +
+			"colour or 256 colours), background (on, off: the TUI paints the theme background) and the colours\n" +
+			"accent, text, danger, silver, mark, muted, line, panel, bg, which override the theme. An empty value restores the default.\n" +
 			"The TUI changes all of them live under F2.",
 		Example: "szmelc config\nszmelc config elevate sudo\nszmelc config theme amber\nszmelc config accent '#105c5c'",
 		Args:    cobra.MaximumNArgs(2),

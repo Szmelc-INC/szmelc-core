@@ -23,6 +23,7 @@ type Palette struct {
 	Muted  string `json:"muted,omitempty"`
 	Line   string `json:"line,omitempty"`  // borders and empty bar cells
 	Panel  string `json:"panel,omitempty"` // background of bars and panels
+	Bg     string `json:"bg,omitempty"`    // screen background of the TUI (background on)
 }
 
 // Default is the Szmelc palette.
@@ -60,28 +61,59 @@ func or(a, b string) string {
 // Merge fills the empty colours of p from base.
 func Merge(p, base Palette) Palette {
 	return Palette{or(p.Accent, base.Accent), or(p.Text, base.Text), or(p.Danger, base.Danger), or(p.Silver, base.Silver),
-		or(p.Mark, base.Mark), or(p.Muted, base.Muted), or(p.Line, base.Line), or(p.Panel, base.Panel)}
+		or(p.Mark, base.Mark), or(p.Muted, base.Muted), or(p.Line, base.Line), or(p.Panel, base.Panel), or(p.Bg, base.Bg)}
 }
 
 // Apply switches the styles to a theme with overrides, without touching the
 // colour mode. The TUI uses it to change themes live.
 func Apply(theme string, p Palette) { build(Merge(p, ThemeNamed(theme).Palette)) }
 
-// Setup applies the colour mode (auto, always, never), the theme and the
-// palette overrides.
-func Setup(mode, theme string, p Palette, out io.Writer) {
-	on := mode == "always"
-	if mode != "always" && mode != "never" {
-		f, ok := out.(*os.File)
-		on = ok && os.Getenv("NO_COLOR") == "" && termenv.NewOutput(f).Profile != termenv.Ascii
+// Setup applies the colour mode (auto, always, never), the truecolor mode
+// (auto, on, off: off falls back to 256 colours), the theme and the palette
+// overrides.
+func Setup(mode, truecolor, theme string, p Palette, out io.Writer) {
+	prof := termenv.Ascii
+	switch mode {
+	case "always":
+		prof = termenv.TrueColor
+	case "never":
+	default:
+		if f, ok := out.(*os.File); ok && os.Getenv("NO_COLOR") == "" {
+			prof = termenv.NewOutput(f).Profile
+		}
 	}
-	switch {
-	case !on:
-		lipgloss.SetColorProfile(termenv.Ascii)
-	case mode == "always":
-		lipgloss.SetColorProfile(termenv.TrueColor)
+	if prof != termenv.Ascii {
+		switch truecolor {
+		case "on":
+			prof = termenv.TrueColor
+		case "off":
+			prof = max(prof, termenv.ANSI256) // higher is fewer colours
+		}
 	}
+	lipgloss.SetColorProfile(prof)
 	Apply(theme, p)
+}
+
+// Paint fills the whole frame with the Bg colour of the palette: every line
+// starts with it, gets it back after each reset of a styled span and is padded
+// to w columns. Without colours or a Bg it returns the frame unchanged.
+func Paint(frame string, w int) string {
+	prof := lipgloss.ColorProfile()
+	if prof == termenv.Ascii || Current.Bg == "" {
+		return frame
+	}
+	seq := prof.Color(Current.Bg).Sequence(true)
+	if seq == "" {
+		return frame
+	}
+	on := termenv.CSI + seq + "m"
+	ls := strings.Split(frame, "\n")
+	for i, l := range ls {
+		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+on)
+		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+on)
+		ls[i] = on + l + strings.Repeat(" ", max(0, w-lipgloss.Width(l))) + "\x1b[0m"
+	}
+	return strings.Join(ls, "\n")
 }
 
 // IsTerminal reports whether w is an interactive terminal.

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -77,36 +79,70 @@ func (p *tabPane) Update(msg tea.Msg) tea.Cmd {
 
 func (p *tabPane) View(w, h int) string { return p.t.View(w, h) }
 
-// monitorPath is the user's layout for the Monitor tab.
-func monitorPath() string {
+// configDir is szmelc-core's directory under the user's config home.
+func configDir() string {
 	d := os.Getenv("XDG_CONFIG_HOME")
 	if d == "" {
 		d, _ = os.UserConfigDir()
 	}
-	return filepath.Join(d, "szmelc-core", "monitor.json")
+	return filepath.Join(d, "szmelc-core")
+}
+
+// monitorPath is the user's layout for the Overview monitor.
+func monitorPath() string { return filepath.Join(configDir(), "monitor.json") }
+
+// fullPane is a layout of one shell pane running command.
+func fullPane(title, command string) string {
+	return `{"name": "szmelc-` + title + `", "layout": {"pane": {"type": "shell", "title": " ` + title + `", "command": ` +
+		strconv.Quote(command) + `}}}`
+}
+
+// newMonitorTabs are the tabs of the F11 view: the Overview (dashboard, htop,
+// journal, shell), htop and the journal on the whole screen, and one tab per
+// layout in monitors/*.json of the config directory.
+func newMonitorTabs(dash Tab) []Tab {
+	over := monitorLayout
+	if runtime.GOOS == "windows" {
+		over = monitorLayoutWindows
+	}
+	tabs := []Tab{&monitorTab{id: "monitor", title: "Overview", builtin: over, path: monitorPath(), live: dash}}
+	if runtime.GOOS != "windows" {
+		tabs = append(tabs,
+			&monitorTab{id: "monitor-procs", title: "Processes", builtin: fullPane("processes", "for p in htop btop top; do command -v $p >/dev/null && exec $p; done")},
+			&monitorTab{id: "monitor-logs", title: "Logs", builtin: fullPane("journal", "command -v journalctl >/dev/null && exec journalctl -f -n 200 -o short || exec dmesg -w")})
+	}
+	files, _ := filepath.Glob(filepath.Join(configDir(), "monitors", "*.json"))
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".json")
+		tabs = append(tabs, &monitorTab{id: "monitor-" + name, title: name, path: f})
+	}
+	return tabs
 }
 
 // monitorTab hosts an ULTIMATE TUI layout. It starts on first use and then
-// takes every key but F12 (leave the dashboard) and ctrl+left/right (other
+// takes every key but F9-F12 (the views) and ctrl+left/right (other
 // tabs); a quit confirmed inside it ends the TUI.
 type monitorTab struct {
-	live   Tab // the dashboard: its meters run while the Monitor is shown
-	m      *ultui.Model
-	err    error
-	source string
-	active bool
-	w, h   int
+	id, title string
+	builtin   string // layout used when path does not exist
+	path      string // the user's layout, "" for none
+	live      Tab    // the dashboard, when the layout shows it: its meters run while shown
+	m         *ultui.Model
+	err       error
+	source    string
+	active    bool
+	w, h      int
 }
 
-func (t *monitorTab) ID() string    { return "monitor" }
-func (t *monitorTab) Title() string { return "Monitor" }
+func (t *monitorTab) ID() string    { return t.id }
+func (t *monitorTab) Title() string { return t.title }
 func (t *monitorTab) Init() tea.Cmd { return nil }
 
 // Capturing hands the keys to the layout once it runs.
 func (t *monitorTab) Capturing() bool { return t.active && t.m != nil }
 
 // Embedded marks a tab that owns tab, arrows and ctrl+c, so the shell keeps
-// only F12 and ctrl+left/right for itself.
+// only F9-F12 and ctrl+left/right for itself.
 func (t *monitorTab) Embedded() bool { return t.Capturing() }
 
 func (t *monitorTab) SetActive(on bool) tea.Cmd {
@@ -118,15 +154,14 @@ func (t *monitorTab) SetActive(on bool) tea.Cmd {
 	if !on || t.m != nil || t.err != nil {
 		return live
 	}
-	layout, src := []byte(monitorLayout), "built-in layout"
-	if runtime.GOOS == "windows" {
-		layout = []byte(monitorLayoutWindows)
-	}
-	if b, err := os.ReadFile(monitorPath()); err == nil {
-		layout, src = b, monitorPath()
-	} else if !errors.Is(err, os.ErrNotExist) {
-		t.err = err
-		return nil
+	layout, src := []byte(t.builtin), "built-in layout"
+	if t.path != "" {
+		if b, err := os.ReadFile(t.path); err == nil {
+			layout, src = b, t.path
+		} else if !errors.Is(err, os.ErrNotExist) || t.builtin == "" {
+			t.err = err
+			return live
+		}
 	}
 	t.source = src
 	t.m, t.err = ultui.New(layout)
@@ -178,13 +213,13 @@ func (t *monitorTab) View(w, h int) string {
 
 func (t *monitorTab) Status() string {
 	if t.m == nil {
-		return "Monitor: ULTIMATE TUI panes"
+		return t.title + ": ULTIMATE TUI panes"
 	}
-	return "Monitor: " + t.source + " · Enter locks a pane, Esc releases, F1 its help"
+	return t.title + ": " + t.source + " · Enter locks a pane, Esc releases, F1 its help"
 }
 
 func (t *monitorTab) Keys() []Hint {
-	return []Hint{{"f12", "leave"}, {"ctrl+left", "tabs"}, {"enter", "lock pane"}, {"esc", "release"}}
+	return []Hint{{"f9", "szmelc"}, {"ctrl+left", "tabs"}, {"enter", "lock pane"}, {"esc", "release"}}
 }
 
 func (t *monitorTab) Help() string {
@@ -193,8 +228,8 @@ func (t *monitorTab) Help() string {
 Panes of [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) inside the dashboard: the dashboard
 itself, a process viewer (htop, btop or top), the journal's warnings and a shell.
 
-While it is shown it gets every key except **F12** (back to the Szmelc view) and **ctrl+left/right**
-(the other dashboard tabs). Arrows move between panes, **Enter** locks one so it gets the keys,
+While it is shown it gets every key except **ctrl+left/right**
+(the other monitors) and **F9-F12** (the views). Arrows move between panes, **Enter** locks one so it gets the keys,
 **Esc** releases it; **F1** inside shows ULTIMATE TUI's own help. Ctrl+C in a locked pane stops its
 program; outside it asks to quit.
 

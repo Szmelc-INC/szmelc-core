@@ -119,7 +119,10 @@ func (v *settingsView) update(m *model, msg tea.Msg) (bool, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "esc", "q", "f2", ",":
+		case "f2": // twice: the expert panel
+			m.over = &expertView{}
+			return false, nil
+		case "esc", "q", ",":
 			return true, nil
 		case "up", "k", "shift+tab":
 			v.cur = (v.cur - 1 + n) % n
@@ -245,7 +248,8 @@ func (v *settingsView) view(m *model, w, h int, z *zones) string {
 		{"F2 ,", "this panel"},
 		{": ^P", "command palette"},
 		{"tab 1-9", "switch tabs"},
-		{"[ ]", "switch sections"},
+		{"F9-F12 [ ]", "Szmelc, Tools, Monitors, OS"},
+		{"F2 F2", "expert mode"},
 		{"q", "quit"},
 	})
 	sw := inner/2 - 1

@@ -23,7 +23,8 @@
 * { box-sizing: border-box; }
 html { background: var(--bg); color-scheme: dark; scroll-behavior: smooth; }
 body { margin: 0; color: var(--text); font: 14px/1.6 var(--mono); background: radial-gradient(ellipse at 50% 0%, #10201f 0%, var(--bg) 55%) fixed; }
-body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px); }
+/* scanlines: off unless the footer switch turns them on */
+body.scan::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px); }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover, a:focus-visible { color: #fff; }
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
@@ -252,7 +253,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
     <a href="https://szmelc-inc.github.io/">Szmelc.INC</a>
     <a href="https://szmelc.com">szmelc.com</a>
   </nav>
-  <span>MIT · made by Szmelc.INC</span>
+  <span><button class="chip" id="scan" type="button" aria-pressed="false">scanlines</button> · MIT · made by Szmelc.INC</span>
 </footer>
 <p class="sr" id="live" aria-live="polite"></p>
 </main>
@@ -343,6 +344,16 @@ for (const t of tabs) {
   })
 }
 if (myOS === 'windows') pick(document.getElementById('tab-windows'))
+
+// scanlines switch, remembered per browser
+const scan = document.getElementById('scan')
+function setScan(on) { document.body.classList.toggle('scan', on); scan.setAttribute('aria-pressed', on) }
+try { setScan(localStorage.getItem('szmelc-scanlines') === '1') } catch (_) {}
+scan.addEventListener('click', () => {
+  const on = scan.getAttribute('aria-pressed') !== 'true'
+  setScan(on)
+  try { localStorage.setItem('szmelc-scanlines', on ? '1' : '0') } catch (_) {}
+})
 
 // catalog: every value from the JSON goes in through textContent, never as HTML
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }

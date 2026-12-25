@@ -277,8 +277,8 @@ func versionOf(ctx context.Context, path, arg string) string {
 		arg = "--version"
 	}
 	out, err := run(ctx, path, arg)
-	if err != nil && strings.TrimSpace(out) == "" {
-		return ""
+	if err != nil { // a failing program only counts when it still printed a version
+		return versionRe.FindString(out)
 	}
 	return ParseVersion(out)
 }

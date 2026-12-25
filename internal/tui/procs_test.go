@@ -17,7 +17,7 @@ func fixtureUnits() procs.Units {
 	return procs.Units{Init: "systemd", Units: []procs.Unit{
 		{Name: "wrapi.service", Scope: "user", Load: "loaded", Active: "active", Sub: "running", Enabled: "enabled",
 			Description: "WRAPI - AI chat wrapper API (localhost) with a long description that has to be cut somewhere",
-			Exec: []string{"/home/u/.local/bin/wrapi", "serve"}, Path: "/home/u/.config/systemd/user/wrapi.service", App: "wrapi"},
+			Exec:        []string{"/home/u/.local/bin/wrapi", "serve"}, Path: "/home/u/.config/systemd/user/wrapi.service", App: "wrapi"},
 		{Name: "claude-budget-watch.timer", Scope: "user", Active: "active", Sub: "waiting", Enabled: "enabled", Next: next, App: "agentic-101"},
 		{Name: "szmelc-mem-ingest.service", Scope: "system", Active: "failed", Sub: "failed", Enabled: "static", App: "szmelc"},
 		{Name: "accounts-daemon.service", Scope: "system", Active: "active", Sub: "running", Enabled: "enabled", Description: "Accounts Service"},

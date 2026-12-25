@@ -48,7 +48,9 @@ type daemonsTab struct {
 	asking string
 }
 
-func newDaemonsTab(env *Env) Tab { return &daemonsTab{env: env, props: map[string]map[string]string{}, fresh: map[string]bool{}} }
+func newDaemonsTab(env *Env) Tab {
+	return &daemonsTab{env: env, props: map[string]map[string]string{}, fresh: map[string]bool{}}
+}
 
 func (t *daemonsTab) ID() string      { return "daemons" }
 func (t *daemonsTab) Title() string   { return "Daemons" }

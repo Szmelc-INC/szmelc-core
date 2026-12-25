@@ -24,8 +24,8 @@ type Proc struct {
 	Name    string    `json:"name"`
 	State   string    `json:"state,omitempty"`
 	Threads int       `json:"threads,omitempty"`
-	RSS     uint64    `json:"rss"`           // bytes
-	CPU     float64   `json:"cpu"`           // percent of the whole machine since the last sample
+	RSS     uint64    `json:"rss"`            // bytes
+	CPU     float64   `json:"cpu"`            // percent of the whole machine since the last sample
 	Start   time.Time `json:"start,omitzero"` // zero when unknown
 	Exe     string    `json:"exe,omitempty"`
 	Cwd     string    `json:"cwd,omitempty"`

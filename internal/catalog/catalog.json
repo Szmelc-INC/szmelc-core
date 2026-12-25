@@ -2,6 +2,7 @@
   "schema": 1,
   "apps": [
     {"name": "ada-agent", "repo": "Szmelc-INC/Assertion-Driven-Architecture", "desc": "Assertion-driven main loop for LLM agents", "module": "github.com/serainox420/assertion-driven-architecture", "build": {"type": "go", "out": {"ada": "./cmd/adax", "ada_agent": "./cmd/ada"}}},
+    {"name": "agentic-101", "repo": "Szmelc-INC/Agentic-101", "desc": "AI agents handbook + toolbox: ctp teleprompter, claude-budget, Claude Code add-ons", "module": "github.com/Szmelc-INC/Agentic-101", "build": {"type": "go", "out": {"ctp": "./cmd/ctp", "claude-budget": "./cmd/claude-budget"}}},
     {"name": "bash-armor", "repo": "Szmelc-INC/BashArmor", "desc": "Bash obfuscation tool, an improved fork of Blind-Bash", "bins": ["bash-armor"]},
     {"name": "cdvd", "repo": "Szmelc-INC/cdvd", "desc": "The bouncing DVD logo screensaver for terminals, in C", "os": ["linux", "darwin", "freebsd", "windows"], "pin_os": true, "build": {"type": "make", "out": {"cdvd": "dvd"}}},
     {"name": "commandos", "repo": "Szmelc-INC/CommanDOS", "desc": "Menus of PowerShell one-liners for Windows power users", "os": ["windows"], "pin_os": true, "build": {"type": "tree", "out": {"commandos": "main.ps1"}}},
@@ -21,7 +22,6 @@
     {"name": "setch", "repo": "Szmelc-INC/Szmelc-Etcher", "desc": "Create bootable live USB drives", "os": ["linux"], "needs": ["bash", "dialog", "pv"], "build": {"type": "copy", "out": {"setch": "setch"}}},
     {"name": "silkrouter", "repo": "Szmelc-INC/SilkRouter", "desc": "Route any command or shell through fast, scanned and ranked proxies", "module": "github.com/szmelc-inc/silkrouter", "build": {"type": "go", "out": {"silkrouter": "."}}},
     {"name": "silver-zsh", "repo": "Szmelc-INC/Silver-ZSH", "desc": "Personal scripts, configs and extras for zsh", "bins": ["setup-silver-zsh"]},
-    {"name": "szajs-4-claude", "repo": "Szmelc-INC/Szajs-4-Claude", "desc": "Claude Code add-ons: teleprompter strip, status bar", "module": "github.com/Szmelc-INC/Szajs-4-Claude", "build": {"type": "go", "out": {"ctp": "./cmd/ctp"}}},
     {"name": "szmelc-languages", "repo": "Szmelc-INC/Szmelc-Languages", "desc": "Vibe-C, Szajs Script, Markdebil and friends: MIME types and editor support", "bins": []},
     {"name": "szmelc-router", "repo": "Szmelc-INC/szmelc-router", "desc": "Router for many LLM providers behind one endpoint", "module": "github.com/Szmelc-INC/szmelc-router", "build": {"type": "go", "out": {"szmelc-router": "./cmd/szmelc-router"}}},
     {"name": "termo", "repo": "Szmelc-INC/Terminal-Motion-Engine", "desc": "Play GIFs and video in the terminal as ASCII", "module": "github.com/Szmelc-INC/Terminal-Motion-Engine", "build": {"type": "go", "out": {"termo": "./cmd/termo"}}},

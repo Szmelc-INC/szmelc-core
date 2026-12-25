@@ -3,7 +3,7 @@ module github.com/Szmelc-INC/szmelc-core
 go 1.26.6
 
 require (
-	github.com/Szmelc-INC/ultimate-tui v0.2.2
+	github.com/Szmelc-INC/ultimate-tui v0.3.0
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/glamour v1.0.1

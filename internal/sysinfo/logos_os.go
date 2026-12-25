@@ -1,4 +1,5 @@
-// Code generated from fastfetch builtin logos (MIT, github.com/fastfetch-cli/fastfetch); edit by hand if needed.
+// The logos below come from fastfetch's builtin logos, github.com/fastfetch-cli/fastfetch,
+// MIT licence: see LICENSE.fastfetch in this directory. The Windows mark is our own.
 
 package sysinfo
 

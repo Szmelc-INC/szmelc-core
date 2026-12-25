@@ -77,7 +77,14 @@ func Run(a *cli.App) error {
 	if m.mouse {
 		opts = append(opts, tea.WithMouseCellMotion())
 	}
-	_, err := tea.NewProgram(m, opts...).Run()
+	final, err := tea.NewProgram(m, opts...).Run()
+	if fm, ok := final.(model); ok {
+		for _, t := range fm.all() {
+			if c, ok := t.(interface{ Close() }); ok {
+				c.Close()
+			}
+		}
+	}
 	return err
 }
 

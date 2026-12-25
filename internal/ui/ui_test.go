@@ -53,3 +53,12 @@ func TestPaint(t *testing.T) {
 		t.Errorf("no colours: Paint changed the frame to %q", got)
 	}
 }
+
+func TestClearsBg(t *testing.T) {
+	for p, want := range map[string]bool{"": true, "0": true, "0;1;32": true, "49": true, "1;32": false,
+		"48;2;0;0;0": false, "38;5;0": false, "38;5;0;0": true, "39": false} {
+		if got := clearsBg(p); got != want {
+			t.Errorf("clearsBg(%q) = %v, want %v", p, got, want)
+		}
+	}
+}

@@ -64,7 +64,7 @@ Every command that changes something first prints the exact commands and asks. `
 | `szmelc agent tools …`, `budget …` | the agent toolbox and the usage budget: [Agentic-101](https://github.com/Szmelc-INC/Agentic-101) |
 | `szmelc agent code […]` | the [szmelc code](https://github.com/Szmelc-INC/szmelc-code) harness with WrAPI as the model source (`--preset wrapi`; a `--preset` of your own wins, `SZMELC_CODE_BIN` points at the launcher) |
 
-`szmelc mcp` is the MCP server registry the harnesses read: `~/.agents/mcp.json`, the Agent Skills standard location, so one registration is live in the next session of every harness that looks there (`mcp list`, `mcp add NAME -- CMD ARGS…`, `mcp remove NAME`). WrAPI connects itself with `wrapi harness add szmelc`: that registers the `wrapi mcp` tools (ask, say, chains, batch, agent, drivers) and installs its `delegate` and `chains` skills, so the harness chats on WrAPI models and delegates the rest of the work to the same web AIs.
+`szmelc mcp` is the MCP server registry the harnesses read: `~/.agents/mcp.json`, the Agent Skills standard location, so one registration is live in the next session of every harness that looks there (`mcp list`, `mcp add NAME -- CMD ARGS…`, `mcp remove NAME`). WrAPI connects itself with `wrapi harness add szmelc-code`: that registers the `wrapi mcp` tools (ask, say, chains, batch, agent, drivers) and installs its `delegate` and `chains` skills, so the harness chats on WrAPI models and delegates the rest of the work to the same web AIs.
 
 ## The TUI
 

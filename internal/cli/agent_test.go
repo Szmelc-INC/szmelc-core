@@ -86,6 +86,52 @@ func TestAgentExitCodePassesThrough(t *testing.T) {
 	}
 }
 
+// harnessBin finds the renamed szmelc-code launcher (new install name,
+// pre-rename legacy name, PATH), and never mistakes the manager for it.
+func TestHarnessBinLookup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("HOME override and shell stubs differ on Windows")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", t.TempDir()) // nothing on PATH
+
+	if got := harnessBin(); got != "" {
+		t.Fatalf("empty machine: got %q", got)
+	}
+
+	// A manager on PATH is not a harness.
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "szmelc"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if got := harnessBin(); got != "" {
+		t.Fatalf("manager only: got %q", got)
+	}
+
+	// Legacy install name wins over PATH; the new name wins over both.
+	legacy := filepath.Join(home, ".szmelc", "install", "bin")
+	if err := os.MkdirAll(legacy, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "szmelc"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := harnessBin(); !strings.HasSuffix(got, filepath.Join(".szmelc", "install", "bin", "szmelc")) {
+		t.Fatalf("legacy: got %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "szmelc-code"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := harnessBin(); !strings.HasSuffix(got, filepath.Join(".szmelc", "install", "bin", "szmelc-code")) {
+		t.Fatalf("new name: got %q", got)
+	}
+}
+
 func TestAgentCodeUsesWrapiPreset(t *testing.T) {
 	script := stubBin(t, "harness")
 	t.Setenv("SZMELC_CODE_BIN", script)

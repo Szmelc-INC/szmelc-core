@@ -42,9 +42,29 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc tools [NAME]`, `tools repos`, `tools list` | package managers by kind, their repositories (multilib, chaotic-aur, SAUR, AUR via a helper, apt, dnf, flatpak…), system tools with versions |
 | `szmelc daemons [UNIT]`, `daemons start\|stop\|restart\|enable\|disable\|logs UNIT` | services and timers of Szmelc software (systemd system and `--user`; OpenRC, runit, launchd as far as they tell); `--all` for every unit |
 | `szmelc ps [PID]`, `ps kill [--force] PID...` | which Szmelc software runs where: CPU, memory, age, app; `--all`, `--sort cpu\|mem\|pid\|name\|age` |
+| `szmelc agent [verb]` | the agent world: WrAPI web AIs, Interlace, agentic tools, the code harness (below) |
+| `szmelc mcp` | MCP servers for agent harnesses: list, add, remove (below) |
 | `szmelc config`, `shell`, `completion` | settings, shell extras (sh, fish, PowerShell), completions |
 
 Every command that changes something first prints the exact commands and asks. `--dry-run` only prints, `--yes` does not ask, `--json` is for scripts.
+
+## Agents
+
+`szmelc agent` is the one door into the Szmelc agent world: every verb finds the program that owns it and runs it as-is, so each tool keeps its own flags, files and help. The manager's own flags (`--json`, `--dry-run`, …) go in front of the verb; behind it, every token belongs to the tool.
+
+| verb | what runs |
+|---|---|
+| `szmelc agent` | what is installed and how to reach each part (`--json` for scripts) |
+| `szmelc agent chat`, `ask`, `say`, `digest` | talk to the web AIs: [WrAPI](https://github.com/Szmelc-INC/WrAPI) chat, one-shot `ask`, conversation `say`, big-file `digest` |
+| `szmelc agent chain …`, `fn …`, `prompt …` | WrAPI operation chains, `@fn` functions, the prompt library |
+| `szmelc agent run […]` | hand a task to a web AI worker: `wrapi agent …` (`run`, `start`, `ps`, `log`, `stop`, `resume`) |
+| `szmelc agent models`, `doctor` | the web AIs and their state; a live check of WRAPI |
+| `szmelc agent sessions`, `history …`, `new`, `clear`, `rm ID` | WrAPI conversations |
+| `szmelc agent interlace …` | point an AI at anything — a project, a file, a program — and ask about it: [Interlace](https://github.com/Szmelc-INC/Interlace) |
+| `szmelc agent tools …`, `budget …` | the agent toolbox and the usage budget: [Agentic-101](https://github.com/Szmelc-INC/Agentic-101) |
+| `szmelc agent code […]` | the [szmelc code](https://github.com/Szmelc-INC/szmelc-code) harness with WrAPI as the model source (`--preset wrapi`; a `--preset` of your own wins, `SZMELC_CODE_BIN` points at the launcher) |
+
+`szmelc mcp` is the MCP server registry the harnesses read: `~/.agents/mcp.json`, the Agent Skills standard location, so one registration is live in the next session of every harness that looks there (`mcp list`, `mcp add NAME -- CMD ARGS…`, `mcp remove NAME`). WrAPI connects itself with `wrapi harness add szmelc`: that registers the `wrapi mcp` tools (ask, say, chains, batch, agent, drivers) and installs its `delegate` and `chains` skills, so the harness chats on WrAPI models and delegates the rest of the work to the same web AIs.
 
 ## The TUI
 

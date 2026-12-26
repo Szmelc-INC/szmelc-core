@@ -91,15 +91,20 @@ func Relink(st *State, name string) error {
 }
 
 // Dangling are commands Core put in the bin directory that lead nowhere: the
-// build they point to is gone, or no installed app has such a program.
+// build they point to is gone, or no installed app has such a program. Those
+// of an app that is on are not listed: CheckLinks reports them, and a repair
+// puts them back.
 func Dangling(st *State) []string {
 	es, err := os.ReadDir(BinDir())
 	if err != nil {
 		return nil
 	}
-	var known []string
+	var known, on []string
 	for _, r := range st.Apps {
 		known = append(known, r.Bins...)
+		if !r.Off {
+			on = append(on, r.Bins...)
+		}
 	}
 	var out []string
 	for _, e := range es {
@@ -114,6 +119,9 @@ func Dangling(st *State) []string {
 		prog := n
 		if runtime.GOOS == "windows" {
 			prog = strings.TrimSuffix(n, filepath.Ext(n))
+		}
+		if slices.Contains(on, prog) {
+			continue
 		}
 		_, err := os.Stat(p) // follows the link
 		if err != nil || !slices.Contains(known, prog) {

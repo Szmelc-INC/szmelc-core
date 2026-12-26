@@ -61,14 +61,21 @@ func (a *App) Option(name string) string {
 	return ""
 }
 
+func checkOption(name, value string) error {
+	if c := choices[name]; value != "" && c != nil && !slices.Contains(c, value) {
+		return fmt.Errorf("%s must be one of: %s", name, strings.Join(c, ", "))
+	}
+	return nil
+}
+
 // SetOption checks, changes and saves one setting; "" restores the default.
 func (a *App) SetOption(name, value string) error {
 	p := a.cfg.fields()[name]
 	if p == nil {
 		return fmt.Errorf("unknown option %q, see: szmelc config --help", name)
 	}
-	if c := choices[name]; value != "" && c != nil && !slices.Contains(c, value) {
-		return fmt.Errorf("%s must be one of: %s", name, strings.Join(c, ", "))
+	if err := checkOption(name, value); err != nil {
+		return err
 	}
 	*p = value
 	b, err := json.MarshalIndent(a.cfg, "", "  ")
@@ -166,6 +173,13 @@ func (a *App) configCmd() *cobra.Command {
 			}
 			if len(args) == 1 {
 				fmt.Fprintln(a.Out, *p)
+				return nil
+			}
+			if a.DryRun {
+				if err := checkOption(args[0], args[1]); err != nil {
+					return err
+				}
+				a.say("%s", ui.Muted.Render("dry run: would set "+args[0]+" to "+quote(args[1:])))
 				return nil
 			}
 			return a.SetOption(args[0], args[1])

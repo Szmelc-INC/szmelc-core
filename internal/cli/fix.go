@@ -338,8 +338,11 @@ func filesFindings(st *apps.State) []Finding {
 			Fix: "remove dead commands from " + tilde(apps.BinDir()) + ": " + strings.Join(ns, ", ")}
 		f.steps = []step{{text: f.Fix, run: func() error {
 			var errs []error
+			now := apps.Dangling(st) // the steps before this one may have put some back
 			for _, p := range d {
-				errs = append(errs, apps.RemoveCommand(p))
+				if slices.Contains(now, p) {
+					errs = append(errs, apps.RemoveCommand(p))
+				}
 			}
 			return errors.Join(errs...)
 		}}}

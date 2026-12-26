@@ -92,7 +92,11 @@ func TestDanglingAndLeftovers(t *testing.T) {
 	if d := Dangling(st); len(d) != 1 || filepath.Base(d[0]) != "old" {
 		t.Fatalf("dangling: %v", d)
 	}
-	_ = os.RemoveAll(appDir("foo")) // the build is gone: its command leads nowhere
+	_ = os.RemoveAll(appDir("foo")) // the build is gone: a reinstall puts the command back
+	if d := Dangling(st); len(d) != 1 {
+		t.Fatalf("dangling: %v", d)
+	}
+	_ = st.set("foo", &Record{Bins: []string{"foo"}, Off: true}) // off: it should have no command
 	if d := Dangling(st); len(d) != 2 {
 		t.Fatalf("dangling: %v", d)
 	}

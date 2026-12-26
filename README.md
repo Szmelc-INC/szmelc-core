@@ -66,7 +66,8 @@ Every command that changes something first prints the exact commands and asks. `
 | `szmelc agent sessions`, `history …`, `new`, `clear`, `rm ID` | WrAPI conversations |
 | `szmelc agent interlace …` | point an AI at anything — a project, a file, a program — and ask about it: [Interlace](https://github.com/Szmelc-INC/Interlace) |
 | `szmelc agent tools …`, `budget …` | the agent toolbox and the usage budget: [Agentic-101](https://github.com/Szmelc-INC/Agentic-101) |
-| `szmelc agent code […]` | the [szmelc code](https://github.com/Szmelc-INC/szmelc-code) harness with WrAPI as the model source (`--preset wrapi`; a `--preset` of your own wins, `SZMELC_CODE_BIN` points at the launcher) |
+| `szmelc agent router …` | the stack's one model endpoint: [szmelc-router](https://github.com/Szmelc-INC/szmelc-router) (`serve`, `env`, `chat --model wrapi/auto`, …), WrAPI's web AIs inside it as `wrapi/<driver>` |
+| `szmelc agent code […]` | the [szmelc code](https://github.com/Szmelc-INC/szmelc-code) harness on szmelc-router (`--preset router` when `$SZMELC_ROUTER_URL`, default `http://127.0.0.1:8788`, answers; else WrAPI directly, `--preset wrapi`; a `--preset` of your own wins, `SZMELC_CODE_BIN` points at the launcher) |
 
 `szmelc mcp` is the MCP server registry the harnesses read: `~/.agents/mcp.json`, the Agent Skills standard location, so one registration is live in the next session of every harness that looks there (`mcp list`, `mcp add NAME -- CMD ARGS…`, `mcp remove NAME`). WrAPI connects itself with `wrapi harness add szmelc-code`: that registers the `wrapi mcp` tools (ask, say, chains, batch, agent, drivers) and installs its `delegate` and `chains` skills, so the harness chats on WrAPI models and delegates the rest of the work to the same web AIs.
 

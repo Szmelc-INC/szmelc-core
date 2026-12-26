@@ -934,6 +934,12 @@ func (m *Model) PaneCount() int { return len(m.leaves) }
 // Locked reports whether focus is currently locked into the focused pane.
 func (m *Model) Locked() bool { return m.locked }
 
+// AtTop reports whether the model is at its top focus level: no overlay
+// open, no pane locked and no buffered Esc. An Esc there means nothing to the
+// layout, so a host that embeds it may take that Esc for itself (go up one
+// level in its own UI) without stealing an Esc a pane or overlay still needs.
+func (m *Model) AtTop() bool { return m.overlay == ovNone && !m.locked && !m.pendingEsc }
+
 // Mode is "NAV" or "LOCKED" — the string the status bar shows.
 func (m *Model) Mode() string {
 	if m.locked {

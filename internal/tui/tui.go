@@ -75,6 +75,7 @@ type model struct {
 	bg       bool   // paint the theme background
 	z        *zones // clickable areas of the last frame
 	host     string
+	in       bool // the focus is inside the current Deep tab, not on the tab bar
 }
 
 // Run opens the TUI.
@@ -144,6 +145,7 @@ func (m *model) switchView(i int) tea.Cmd {
 	}
 	off := m.cur().SetActive(false)
 	m.show(i)
+	m.in = false
 	return tea.Batch(off, m.cur().SetActive(true))
 }
 
@@ -210,8 +212,10 @@ func (m model) Init() tea.Cmd {
 	return tea.Batch(append(cmds, m.cur().SetActive(true))...)
 }
 
-// switchTo makes section s, tab t the visible one.
+// switchTo makes section s, tab t the visible one, with the focus on the tab
+// bar.
 func (m *model) switchTo(s, t int) tea.Cmd {
+	m.in = false
 	s = (s%len(m.sections) + len(m.sections)) % len(m.sections)
 	n := len(m.sections[s].Tabs)
 	t = (t%n + n) % n
@@ -223,8 +227,16 @@ func (m *model) switchTo(s, t int) tea.Cmd {
 	return tea.Batch(off, m.cur().SetActive(true))
 }
 
-// step moves through all tabs in order, crossing sections.
+// step moves through all tabs in order, through the pages of a Paged tab
+// and across sections, wrapping around at both ends.
 func (m *model) step(d int) tea.Cmd {
+	if p, ok := m.cur().(Paged); ok {
+		if c := p.Pages(); c.Cur+d >= 0 && c.Cur+d < c.N {
+			m.in = false
+			p.SetPage(c.Cur + d)
+			return nil
+		}
+	}
 	s, t := m.sec, m.tab[m.sec]+d
 	if t >= len(m.sections[s].Tabs) {
 		s, t = (s+1)%len(m.sections), 0
@@ -232,7 +244,42 @@ func (m *model) step(d int) tea.Cmd {
 		s = (s - 1 + len(m.sections)) % len(m.sections)
 		t = len(m.sections[s].Tabs) - 1
 	}
-	return m.switchTo(s, t)
+	cmd := m.switchTo(s, t)
+	if p, ok := m.cur().(Paged); ok && p.Pages().N > 0 {
+		p.SetPage(map[bool]int{true: 0, false: p.Pages().N - 1}[d > 0])
+	}
+	return cmd
+}
+
+// pick selects a page by digit: a tab of the bar, or a page of the only tab
+// when that tab is Paged.
+func (m *model) pick(k string) (tea.Cmd, bool) {
+	bar := Carousel{m.tab[m.sec], len(m.sections[m.sec].Tabs)}
+	if p, ok := m.cur().(Paged); ok && bar.N == 1 {
+		i, ok := p.Pages().Pick(k)
+		if ok {
+			m.in = false
+			p.SetPage(i)
+		}
+		return nil, ok
+	}
+	i, ok := bar.Pick(k)
+	if !ok {
+		return nil, false
+	}
+	return m.switchTo(m.sec, i), true
+}
+
+// deep returns the current tab when it is a Deep tab with levels now.
+func (m model) deep() (Deep, bool) {
+	d, ok := m.cur().(Deep)
+	return d, ok && d.Deep()
+}
+
+// atBar reports whether the focus is on the tab bar of a Deep tab.
+func (m model) atBar() bool {
+	_, ok := m.deep()
+	return ok && !m.in
 }
 
 // goTab switches to the section or tab with that id, in either mode.
@@ -320,19 +367,38 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.over = nil
 		return m, m.switchView(i)
 	}
-	if e, ok := m.cur().(interface{ Embedded() bool }); ok && e.Embedded() && m.over == nil {
-		switch s {
-		case "ctrl+left":
-			return m, m.step(-1)
-		case "ctrl+right":
-			return m, m.step(1)
+	if d, ok := m.deep(); ok && m.over == nil {
+		// ctrl+left/right and alt+1-9 move between the tabs from both levels
+		// and keep the level; the other keys depend on where the focus is.
+		in, moved, cmd := m.in, true, tea.Cmd(nil)
+		switch digit, alt := strings.CutPrefix(s, "alt+"); {
+		case s == "ctrl+left":
+			cmd = m.step(-1)
+		case s == "ctrl+right":
+			cmd = m.step(1)
+		case alt && len(digit) == 1:
+			cmd, moved = m.pick(digit)
+		default:
+			moved = false
 		}
-		if d, ok := strings.CutPrefix(s, "alt+"); ok && len(d) == 1 && d >= "1" && d <= "9" {
-			if n := int(d[0] - '0'); n <= len(m.sections[m.sec].Tabs) {
-				return m, m.switchTo(m.sec, n-1)
+		if moved {
+			m.in = in
+			return m, cmd
+		}
+		if m.in {
+			if s == "esc" && d.Top() { // nothing left to leave inside: back to the tab bar
+				m.in = false
+				return m, nil
 			}
+			return m, m.cur().Update(k)
 		}
-		return m, m.cur().Update(k)
+		switch s {
+		case "enter": // one level down: into the tab
+			m.in = true
+			return m, nil
+		case "esc": // already at the top
+			return m, nil
+		}
 	}
 	if s == "ctrl+c" {
 		return m, tea.Quit
@@ -372,8 +438,11 @@ func (m model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "f5":
 		return m, t.Update(keyMsg("r"))
 	}
-	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(m.sections[m.sec].Tabs) {
-		return m, m.switchTo(m.sec, n-1)
+	if cmd, ok := m.pick(s); ok {
+		return m, cmd
+	}
+	if m.atBar() { // a key the shell does not use goes into the tab
+		m.in = true
 	}
 	return m, t.Update(k)
 }
@@ -392,6 +461,9 @@ func (m model) click(ev tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if ev.Y >= contentTop && ev.Y < contentTop+m.contentH() {
+		if m.atBar() && ev.Action == tea.MouseActionPress && ev.Button != tea.MouseButtonWheelUp && ev.Button != tea.MouseButtonWheelDown {
+			m.in = true // a click into a Deep tab goes into it
+		}
 		ev.Y -= contentTop
 		return m, m.cur().Update(ev)
 	}
@@ -410,8 +482,8 @@ func (m model) zone(id string) (tea.Model, tea.Cmd) {
 		return m, m.switchTo(m.sec, n)
 	case "key":
 		return m.key(keyMsg(arg))
-	case "hint":
-		return m, m.cur().Update(keyMsg(arg))
+	case "hint": // as if typed: shell keys (F9, ctrl+left, ...) reach the shell
+		return m.key(keyMsg(arg))
 	}
 	return m, nil
 }
@@ -472,7 +544,11 @@ func (m model) View() string {
 	for i, t := range m.sections[m.sec].Tabs {
 		name := ui.Silver.Render(ui.Icon(t.ID()) + t.Title())
 		if i == m.tab[m.sec] {
-			name = ui.Bold.Inherit(ui.Accent).Render(ui.Icon(t.ID()) + t.Title())
+			st := ui.Bold.Inherit(ui.Accent)
+			if m.atBar() { // the focus is on the bar, not in the tab
+				st = st.Underline(true)
+			}
+			name = st.Render(ui.Icon(t.ID()) + t.Title())
 		}
 		seg := " " + ui.Muted.Render(strconv.Itoa(i+1)) + " " + name + " "
 		x = m.z.add(x, 1, seg, "tab:"+strconv.Itoa(i)) + 1
@@ -499,6 +575,11 @@ func (m model) View() string {
 
 	// Status line and hints.
 	status, st := m.cur().Status(), ui.Silver
+	hints := m.cur().Keys()
+	if m.atBar() {
+		status = m.cur().Title() + ": tab, shift+tab, 1-9 pick a tab · enter, an arrow or a click goes in · esc inside goes back up"
+		hints = []Hint{{"enter", "go in"}, {"tab", "next tab"}, {"shift+tab", "previous"}, {"f1", "help"}, {"q", "quit"}}
+	}
 	if m.flash != "" {
 		status, st = m.flash, ui.Accent
 		if m.danger {
@@ -510,7 +591,7 @@ func (m model) View() string {
 	}
 	b.WriteString(ui.Panel.Render(pad(" "+st.Render(ansi.Strip(status)), w)) + "\n")
 	x, line = 1, " "
-	for _, h := range m.cur().Keys() {
+	for _, h := range hints {
 		seg := ui.Key.Render(keyName(h.Key)) + ui.Muted.Render(" "+h.Label)
 		if lipgloss.Width(line)+lipgloss.Width(seg)+2 > w {
 			break

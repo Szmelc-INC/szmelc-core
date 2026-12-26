@@ -163,12 +163,17 @@ func (t *monitorTab) ID() string    { return t.id }
 func (t *monitorTab) Title() string { return t.title }
 func (t *monitorTab) Init() tea.Cmd { return nil }
 
-// Capturing hands the keys to the layout once it runs.
-func (t *monitorTab) Capturing() bool { return t.active && t.m != nil }
+// Capturing is false: the shell's focus stack (Deep) decides when the
+// layout gets the keys.
+func (t *monitorTab) Capturing() bool { return false }
 
-// Embedded marks a tab that owns tab, arrows and ctrl+c, so the shell keeps
-// only F9-F12 and ctrl+left/right for itself.
-func (t *monitorTab) Embedded() bool { return t.Capturing() }
+// Deep: once the layout runs, it has focus levels of its own (pane
+// navigation, a locked pane, its windows) below the tab bar.
+func (t *monitorTab) Deep() bool { return t.active && t.m != nil }
+
+// Top is true when the layout has no lock, window or buffered Esc to undo,
+// so the next Esc takes the focus back to the tab bar.
+func (t *monitorTab) Top() bool { return t.m == nil || t.m.AtTop() }
 
 func (t *monitorTab) SetActive(on bool) tea.Cmd {
 	t.active = on
@@ -246,11 +251,11 @@ func (t *monitorTab) Status() string {
 	if t.m == nil {
 		return t.title + ": ULTIMATE TUI panes"
 	}
-	return t.title + ": " + t.source + " · Enter locks a pane, Esc releases, F1 its help"
+	return t.title + ": " + t.source + " · Enter locks a pane, Esc releases it, Esc again goes back to the tabs"
 }
 
 func (t *monitorTab) Keys() []Hint {
-	return []Hint{{"f9", "szmelc"}, {"ctrl+left", "tabs"}, {"alt+1", "tab 1"}, {"enter", "lock pane"}, {"esc", "release"}}
+	return []Hint{{"enter", "lock pane"}, {"esc", "up / back to tabs"}, {"ctrl+left", "tabs"}, {"alt+1", "tab 1"}, {"f9", "szmelc"}}
 }
 
 func (t *monitorTab) Help() string {
@@ -259,10 +264,18 @@ func (t *monitorTab) Help() string {
 Panes of [ULTIMATE TUI](https://github.com/Szmelc-INC/Ultimate-Tui) inside the dashboard: the dashboard
 itself, a process viewer (htop, btop or top), the journal's warnings and a shell.
 
-While it is shown it gets every key except **ctrl+left/right**
-or **alt+1-9** (the other monitors) and **F9-F12** (the views). Arrows move between panes, **Enter** locks one so it gets the keys,
-**Esc** releases it; **F1** inside shows ULTIMATE TUI's own help. Ctrl+C in a locked pane stops its
-program; outside it asks to quit.
+The focus has three levels, and **Esc** always climbs one:
+
+1. **The tab bar**, where a monitor opens: **Tab**, **Shift+Tab** and **1-9** pick a monitor
+   like in every view, **Enter** (or an arrow, or a click into the panes) goes in.
+2. **The panes**: arrows move between them, **Enter** locks one so it gets the keys, **F1** shows
+   ULTIMATE TUI's own help. **Esc** goes back to the tab bar.
+3. **A locked pane** gets every key; **Esc** releases it. In a shell or editor pane the first Esc
+   waits for a second one, which the program gets (so vim keeps its Esc): release such a pane with
+   Esc and another key, or use the keys below.
+
+Inside, the panes get every key except **ctrl+left/right** or **alt+1-9** (the other monitors)
+and **F9-F12** (the views). Ctrl+C in a locked pane stops its program; outside it asks to quit.
 
 Your own layout: ` + "`" + `~/.config/szmelc-core/monitor.json` + "`" + `, the same JSON as ` + "`ultui run`" + `; the
 pane types ` + "`szmelc-dashboard`, `szmelc-hardware`, `szmelc-firmware` and `szmelc-software`" + ` are the dashboard tabs.

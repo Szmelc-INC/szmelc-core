@@ -99,3 +99,46 @@ func keyMsg(name string) tea.KeyMsg {
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(name)}
 }
+
+// Carousel is a tab set: Tab and Shift+Tab step through its N pages and wrap
+// around at both ends, the digits 1-9 jump to a page. The tab bar of every
+// view and the pages of a Paged tab all move through one.
+type Carousel struct{ Cur, N int }
+
+// Pick returns the page key k selects and true; false when k is no carousel
+// key or a digit past the last page.
+func (c Carousel) Pick(k string) (int, bool) {
+	if c.N < 1 {
+		return c.Cur, false
+	}
+	switch k {
+	case "tab":
+		return (c.Cur + 1) % c.N, true
+	case "shift+tab":
+		return (c.Cur - 1 + c.N) % c.N, true
+	}
+	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' && int(k[0]-'0') <= c.N {
+		return int(k[0] - '1'), true
+	}
+	return c.Cur, false
+}
+
+// Paged is a tab with a tab set of its own (Tools: managers, repositories,
+// tools). Tab and Shift+Tab walk through its pages before they move on to the
+// next tab; when it is the only tab of its bar, the digits pick its pages.
+type Paged interface {
+	Pages() Carousel
+	SetPage(i int)
+}
+
+// Deep is a tab with focus levels of its own below the tab bar (Monitors: the
+// panes, a locked pane, the layout's own windows). The shell keeps the focus
+// stack: on the tab bar, Tab, Shift+Tab and the digits pick tabs and Enter (or
+// a key the shell does not use) goes into the tab; inside, the tab gets every
+// key except F9-F12, ctrl+left/right and alt+1-9. Each Esc climbs one level:
+// the tab gets it while it has a level to leave, and at its top level the
+// Esc takes the focus back to the tab bar.
+type Deep interface {
+	Deep() bool // the tab has levels now (a monitor whose layout runs)
+	Top() bool  // the focus is at the tab's own top level
+}

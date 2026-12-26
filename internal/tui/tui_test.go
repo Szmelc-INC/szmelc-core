@@ -165,15 +165,111 @@ func TestMonitorEmbedsUltui(t *testing.T) {
 	if v := m.cur().View(60, 10); !strings.Contains(v, "hello monitor") {
 		t.Errorf("monitor view:\n%s", v)
 	}
-	// Tab goes to the layout; ctrl+left leaves for the previous monitor.
-	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyTab})
-	m = mm.(model)
-	if m.cur().ID() != "monitor" {
-		t.Fatalf("tab left the monitor: %s", m.cur().ID())
+	// Inside, Tab goes to the layout; ctrl+left leaves for the previous monitor.
+	m = press(m, "enter", "tab")
+	if m.cur().ID() != "monitor" || !m.in {
+		t.Fatalf("tab inside left the monitor: %s, in %v", m.cur().ID(), m.in)
 	}
-	mm, _ = m.key(tea.KeyMsg{Type: tea.KeyCtrlLeft})
-	if id := mm.(model).cur().ID(); id == "monitor" {
-		t.Errorf("ctrl+left stayed on %s", id)
+	mm, _ := m.key(tea.KeyMsg{Type: tea.KeyCtrlLeft})
+	if m := mm.(model); m.cur().ID() == "monitor" || !m.in {
+		t.Errorf("ctrl+left stayed on %s or left the panes (in %v)", m.cur().ID(), m.in)
+	}
+}
+
+func TestMonitorFocusStack(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	os.MkdirAll(filepath.Join(dir, "szmelc-core"), 0o755)
+	os.WriteFile(filepath.Join(dir, "szmelc-core", "monitor.json"),
+		[]byte(`{"name":"t","layout":{"pane":{"type":"text","content":"x"}}}`), 0o644)
+	m := newModel(&Env{App: &cli.App{}})
+	m.goTab("monitor")
+	m.cur().View(60, 10)
+	if !m.atBar() {
+		t.Fatal("a monitor does not open on the tab bar")
+	}
+	n := len(m.sections[m.sec].Tabs)
+	// The tab bar: Tab and the digits pick monitors, wrapping around.
+	if m = press(m, "tab"); m.tab[m.sec] != 1 {
+		t.Fatalf("tab on the bar: tab %d", m.tab[m.sec])
+	}
+	if m = press(m, "shift+tab", "shift+tab"); m.tab[m.sec] != n-1 {
+		t.Fatalf("shift+tab did not wrap: tab %d of %d", m.tab[m.sec], n)
+	}
+	if m = press(m, "1"); m.cur().ID() != "monitor" || !m.atBar() {
+		t.Fatalf("1: on %s, at bar %v", m.cur().ID(), m.atBar())
+	}
+	// Enter goes in, Enter again locks the pane; Esc releases it, Esc again
+	// returns to the bar, where Tab cycles monitors again.
+	m = press(m, "enter", "enter")
+	if !m.in || m.cur().(*monitorTab).Top() {
+		t.Fatalf("enter enter: in %v, top %v", m.in, m.cur().(*monitorTab).Top())
+	}
+	if m = press(m, "tab"); m.cur().ID() != "monitor" {
+		t.Fatalf("tab in a locked pane switched to %s", m.cur().ID())
+	}
+	if m = press(m, "esc"); !m.in || !m.cur().(*monitorTab).Top() {
+		t.Fatalf("first esc: in %v, top %v", m.in, m.cur().(*monitorTab).Top())
+	}
+	if m = press(m, "esc"); !m.atBar() {
+		t.Fatal("second esc did not return to the tab bar")
+	}
+	if m = press(m, "tab"); m.tab[m.sec] != 1 {
+		t.Errorf("tab after climbing out: tab %d", m.tab[m.sec])
+	}
+	// An arrow goes in by itself; a click on the footer's esc climbs out.
+	if m = press(m, "1", "down"); !m.in {
+		t.Error("an arrow on the bar did not go into the panes")
+	}
+	if m = clickOn(t, m, "hint:esc"); !m.atBar() {
+		t.Error("clicking the esc hint did not return to the tab bar")
+	}
+}
+
+func TestTabCarousel(t *testing.T) {
+	m := testModel(t, 120, 30)
+	if m = press(m, "tab", "tab", "tab"); m.cur().ID() != "apps" {
+		t.Errorf("tab x3 did not wrap: on %s", m.cur().ID())
+	}
+	if m = press(m, "shift+tab"); m.cur().ID() != "processes" {
+		t.Errorf("shift+tab did not wrap: on %s", m.cur().ID())
+	}
+	if m = press(m, "2"); m.cur().ID() != "daemons" {
+		t.Errorf("2: on %s", m.cur().ID())
+	}
+	// F10 has one tab with three lists: they are the carousel there.
+	m = press(m, "f10")
+	tools := m.cur().(*toolsTab)
+	for i, want := range []int{1, 2, 0} {
+		if m = press(m, "tab"); tools.view != want {
+			t.Errorf("tools tab #%d: list %d, want %d", i+1, tools.view, want)
+		}
+	}
+	if m = press(m, "shift+tab"); tools.view != 2 {
+		t.Errorf("tools shift+tab did not wrap: list %d", tools.view)
+	}
+	if m = press(m, "1"); tools.view != 0 {
+		t.Errorf("tools 1: list %d", tools.view)
+	}
+	if m = press(m, "3"); tools.view != 2 {
+		t.Errorf("tools 3: list %d", tools.view)
+	}
+}
+
+func TestCarouselPick(t *testing.T) {
+	c := Carousel{Cur: 2, N: 3}
+	for k, want := range map[string]int{"tab": 0, "shift+tab": 1, "1": 0, "3": 2} {
+		if got, ok := c.Pick(k); !ok || got != want {
+			t.Errorf("Pick(%q) = %d, %v; want %d", k, got, ok, want)
+		}
+	}
+	for _, k := range []string{"4", "0", "x", "enter"} {
+		if _, ok := c.Pick(k); ok {
+			t.Errorf("Pick(%q) took the key", k)
+		}
+	}
+	if _, ok := (Carousel{}).Pick("tab"); ok {
+		t.Error("an empty carousel took tab")
 	}
 }
 

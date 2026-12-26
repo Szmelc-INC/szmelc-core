@@ -5,7 +5,7 @@ package cli
 // The file is ~/.agents/mcp.json, the Agent Skills standard location that
 // the szmelc code engine (and other harnesses) read at startup, so one
 // registration is live in the next session of every harness that looks
-// there. WrAPI connects itself with `wrapi harness add szmelc`.
+// there. WrAPI connects itself with `wrapi harness add szmelc-code`.
 
 import (
 	"encoding/json"
@@ -85,7 +85,7 @@ func (a *App) mcpCmd() *cobra.Command {
 			"  szmelc mcp                       list the registered servers\n" +
 			"  szmelc mcp add NAME -- CMD ARGS…  register a stdio server\n" +
 			"  szmelc mcp remove NAME            forget one\n\n" +
-			"WrAPI connects itself with: wrapi harness add szmelc",
+			"WrAPI connects itself with: wrapi harness add szmelc-code",
 		Example: "szmelc mcp\nszmelc mcp add wrapi -- wrapi mcp\nszmelc mcp remove wrapi",
 		Args:    cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -131,7 +131,7 @@ func (a *App) mcpList(path string) error {
 	slices.Sort(names)
 	if len(names) == 0 {
 		a.say("no MCP servers registered yet")
-		a.say("%s", ui.Muted.Render("add one: szmelc mcp add NAME -- CMD ARGS…   wrapi: wrapi harness add szmelc"))
+		a.say("%s", ui.Muted.Render("add one: szmelc mcp add NAME -- CMD ARGS…   wrapi: wrapi harness add szmelc-code"))
 		return nil
 	}
 	a.title("MCP servers")

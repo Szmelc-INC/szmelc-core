@@ -166,28 +166,36 @@ func (a *App) agentCode(args []string) error {
 }
 
 // harnessBin finds the szmelc code launcher: an explicit override, the
-// launcher its own `szmelc update` keeps, a binary named after the repo, or
-// a `szmelc` on PATH that is not this program.
+// launcher its own `szmelc-code update` keeps (new and pre-rename name),
+// or a binary named szmelc-code on PATH. `szmelc` on PATH is the Szmelc
+// Core manager — this program — and never the harness.
 func harnessBin() string {
 	if p := os.Getenv("SZMELC_CODE_BIN"); p != "" {
 		return p
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		name := "szmelc"
+		name := "szmelc-code"
 		if runtime.GOOS == "windows" {
 			name += ".exe"
 		}
 		if p := filepath.Join(home, ".szmelc", "install", "bin", name); agentIsFile(p) {
 			return p
 		}
+		// Installs from before the szmelc-code rename.
+		if p := filepath.Join(home, ".szmelc", "install", "bin", "szmelc"+exeSuffix()); agentIsFile(p) {
+			return p
+		}
 	}
 	if p, err := exec.LookPath("szmelc-code"); err == nil {
 		return p
 	}
-	if p, err := exec.LookPath("szmelc"); err == nil {
-		if self, err := os.Executable(); err == nil && filepath.Clean(p) != filepath.Clean(self) {
-			return p
-		}
+	return ""
+}
+
+// exeSuffix is the executable file extension of the platform.
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
 	}
 	return ""
 }

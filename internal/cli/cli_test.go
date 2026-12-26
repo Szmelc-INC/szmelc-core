@@ -175,8 +175,8 @@ func TestSoftStepGoesOn(t *testing.T) {
 	a := &App{Out: &b, Err: &b, In: strings.NewReader(""), Yes: true, ctx: context.Background()}
 	ran := false
 	err := a.perform("Install", []step{{argv: []string{"false"}, soft: true}, {text: "check", run: func() error { ran = true; return nil }}})
-	if err == nil || !ran {
-		t.Errorf("err %v, check ran %v", err, ran)
+	if err != nil || !ran || !strings.Contains(b.String(), "warning:") {
+		t.Errorf("err %v, check ran %v: %s", err, ran, b.String())
 	}
 	ran = false
 	if err := a.perform("Install", []step{{argv: []string{"false"}}, {text: "check", run: func() error { ran = true; return nil }}}); err == nil || ran {

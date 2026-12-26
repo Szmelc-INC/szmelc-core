@@ -194,7 +194,7 @@ type step struct {
 	argv  []string
 	run   func() error
 	admin bool // needs Administrator on Windows (argv steps say so with platform.WinElevate)
-	soft  bool // a failed command is reported, the plan goes on (a later step checks the result)
+	soft  bool // a failed command is a warning, the plan goes on: a later step checks the result
 }
 
 // perform shows the plan, asks once, then runs it. Every change to the system
@@ -259,8 +259,8 @@ func (a *App) perform(what string, steps []step) error {
 		c := exec.CommandContext(a.ctx, s.argv[0], s.argv[1:]...)
 		c.Stdin, c.Stdout, c.Stderr = a.In, a.Out, a.Err
 		if err := c.Run(); err != nil {
-			if s.soft {
-				failed = errors.Join(failed, fmt.Errorf("%s: %w", quote(s.argv), err))
+			if s.soft { // the check after it says what is really missing
+				fmt.Fprintf(a.Err, "%s %s: %v\n", ui.Muted.Render("warning:"), quote(s.argv), err)
 				continue
 			}
 			return errors.Join(failed, fmt.Errorf("%s: %w", quote(s.argv), err))

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -135,6 +137,7 @@ func TestHarnessBinLookup(t *testing.T) {
 func TestAgentCodeUsesWrapiPreset(t *testing.T) {
 	script := stubBin(t, "harness")
 	t.Setenv("SZMELC_CODE_BIN", script)
+	t.Setenv("SZMELC_ROUTER_URL", "http://127.0.0.1:1") // no router: WrAPI directly
 	for _, tc := range []struct{ args, want string }{
 		{"", "stub:--preset wrapi"},
 		{"--pi", "stub:--preset wrapi --pi"},
@@ -231,5 +234,35 @@ func TestMcpLifecycle(t *testing.T) {
 	}
 	if _, err := run("mcp", "add", "x"); err == nil {
 		t.Fatal("add without a command accepted")
+	}
+}
+
+func TestAgentCodePrefersRouter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/route" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("SZMELC_CODE_BIN", stubBin(t, "harness"))
+	t.Setenv("SZMELC_ROUTER_URL", srv.URL+"/v1")
+	for _, tc := range []struct{ args, want string }{
+		{"", "stub:--preset router"},
+		{"--preset=glm", "stub:--preset=glm"},
+	} {
+		out, err := run(append([]string{"agent", "code"}, strings.Fields(tc.args)...)...)
+		if err != nil || !strings.Contains(out, tc.want) {
+			t.Errorf("agent code %s: %q %v, want %q", tc.args, out, err, tc.want)
+		}
+	}
+}
+
+func TestAgentRouterVerb(t *testing.T) {
+	stubBin(t, "szmelc-router")
+	out, err := run("agent", "router", "env", "--shell", "json")
+	if err != nil || !strings.Contains(out, "stub:env --shell json") {
+		t.Fatalf("%q %v", out, err)
 	}
 }

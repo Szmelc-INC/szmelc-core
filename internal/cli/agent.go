@@ -11,12 +11,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -37,6 +39,7 @@ var agentWrapi = map[string]string{
 // agentParts is what the status screen shows: a part, the binary that owns
 // it, the `szmelc install` name that brings it, and how it is reached.
 var agentParts = []struct{ part, bin, install, verb string }{
+	{"szmelc-router", "szmelc-router", "szmelc-router", "szmelc agent router …"},
 	{"WrAPI", "wrapi", "wrapi", "szmelc agent chat"},
 	{"Interlace", "interlace", "interlace", "szmelc agent interlace …"},
 	{"agentic", "agentic", "agentic-101", "szmelc agent tools …"},
@@ -75,7 +78,8 @@ func (a *App) agentCmd() *cobra.Command {
 			"  szmelc agent interlace …     point an AI at anything and ask about it\n" +
 			"  szmelc agent tools …          the agentic toolbox (agentic …)\n" +
 			"  szmelc agent budget …        the usage budget (claude-budget …)\n" +
-			"  szmelc agent code […]        the szmelc code harness, WrAPI as the model source\n" +
+			"  szmelc agent router …        the one model endpoint, WrAPI's web AIs inside (szmelc-router …)\n" +
+			"  szmelc agent code […]        the szmelc code harness on szmelc-router (WrAPI when it is down)\n" +
 			"  szmelc agent doctor          check WRAPI from binary to live answer",
 		Example: "szmelc agent\nszmelc agent ask summarize this repo in 5 bullets\n" +
 			"szmelc agent run start refactor the parser\nszmelc agent interlace explain .\nszmelc agent code",
@@ -114,6 +118,8 @@ func (a *App) agentCmd() *cobra.Command {
 			switch verb {
 			case "run":
 				return a.agentExec("wrapi", "wrapi", []string{"agent"}, rest)
+			case "router":
+				return a.agentExec("szmelc-router", "szmelc-router", nil, rest)
 			case "interlace":
 				return a.agentExec("interlace", "interlace", nil, rest)
 			case "tools":
@@ -145,24 +151,51 @@ func (a *App) agentExec(bin, install string, prefix, args []string) error {
 	return a.runTool(path, argv)
 }
 
-// agentCode runs the szmelc code harness with WrAPI as the model source:
-// chat rides the WRAPI endpoint and every other call (fn, chain, agent,
-// digest, ask) is delegated to the same web AIs. A --preset of the user's
-// own always wins.
+// agentCode runs the szmelc code harness on the stack's one endpoint:
+// szmelc-router (`--preset router`: its routes plus WrAPI's web chats as
+// wrapi/<driver>) when it answers, else WrAPI directly (`--preset wrapi`).
+// A --preset of the user's own always wins.
 func (a *App) agentCode(args []string) error {
 	bin := harnessBin()
 	if bin == "" {
 		return errors.New("the szmelc code harness is not installed — github.com/Szmelc-INC/szmelc-code")
 	}
 	argv := args
-	if !slices.Contains(args, "--preset") {
-		argv = append([]string{"--preset", "wrapi"}, args...)
+	if !slices.ContainsFunc(args, func(s string) bool { return s == "--preset" || strings.HasPrefix(s, "--preset=") }) {
+		preset := "wrapi"
+		if routerUp() {
+			preset = "router"
+		}
+		argv = append([]string{"--preset", preset}, args...)
 	}
 	if a.DryRun {
 		a.say("%s", shellLine(append([]string{bin}, argv...)))
 		return nil
 	}
 	return a.runTool(bin, argv)
+}
+
+// RouterURL is szmelc-router's address: $SZMELC_ROUTER_URL without /v1,
+// else port 8788 on loopback (8787 is WrAPI's).
+func RouterURL() string {
+	u := strings.TrimRight(strings.TrimSpace(os.Getenv("SZMELC_ROUTER_URL")), "/")
+	u = strings.TrimSuffix(u, "/v1")
+	if u == "" {
+		u = "http://127.0.0.1:8788"
+	}
+	return u
+}
+
+// routerUp asks something only the router answers (WrAPI serves /health
+// too), within a second.
+func routerUp() bool {
+	c := http.Client{Timeout: time.Second}
+	resp, err := c.Get(RouterURL() + "/v1/route")
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 // harnessBin finds the szmelc code launcher: an explicit override, the

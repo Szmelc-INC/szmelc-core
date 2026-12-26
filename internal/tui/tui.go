@@ -80,6 +80,9 @@ type model struct {
 
 // Run opens the TUI.
 func Run(a *cli.App) error {
+	if a.View == "wizard" {
+		return runWizard(a)
+	}
 	m := newModel(&Env{App: a})
 	opts := []tea.ProgramOption{tea.WithAltScreen()}
 	if m.mouse {

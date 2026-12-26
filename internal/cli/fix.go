@@ -154,8 +154,8 @@ func (a *App) pathFinding(st *apps.State) Finding {
 	}
 	f.OK, f.Detail = false, tilde(dir)+" is not in PATH"
 	switch _, on := shellHook(); {
-	case on:
-		f.Hint = "open a new terminal: the shell extras add it"
+	case on: // done already, this shell started before
+		f.OK, f.Detail, f.Hint = true, tilde(dir)+" is not in this shell's PATH yet", "open a new terminal: the shell extras add it"
 	case core == "" || !apps.InstalledSelf(selfPath()):
 		f.Hint = "szmelc install --user, then: szmelc on shell"
 	default:

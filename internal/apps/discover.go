@@ -58,10 +58,51 @@ func pacmanPackages() map[string]string {
 
 // Scan reports the state of every app in the catalog.
 func Scan(ctx context.Context, c *catalog.Catalog, st *State) []Status {
-	pkgs := pacmanPackages()
-	out := make([]Status, len(c.Apps))
+	out := Local(c, st)
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 8)
+	for i := range out {
+		s := &out[i]
+		if s.Via != ViaCore {
+			continue
+		}
+		a, r := s.App, st.Apps[s.Name]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			if r.Tag != "" { // from a release: compare releases, no git needed
+				s.Remote = ""
+				if latest := LatestRelease(ctx, a.Repo); latest != "" {
+					s.Update, s.Remote = latest != r.Tag, strings.TrimPrefix(latest, "v")
+				}
+				return
+			}
+			head := remoteHead(ctx, a)
+			if head == "" {
+				s.Remote = ""
+				return
+			}
+			s.Update = head != r.Commit
+			s.Remote = r.Version
+			if s.Update {
+				s.Remote = short(head)
+				if a.Pkg != nil && strings.Contains(a.Pkg.Version, short(head)) {
+					s.Remote = a.Pkg.Version
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// Local is Scan without the network: where every app is installed, not
+// whether a newer version exists (apps built by Core are never "outdated" here).
+func Local(c *catalog.Catalog, st *State) []Status {
+	pkgs := pacmanPackages()
+	out := make([]Status, len(c.Apps))
 	for i := range c.Apps {
 		a := &c.Apps[i]
 		s := &out[i]
@@ -71,32 +112,6 @@ func Scan(ctx context.Context, c *catalog.Catalog, st *State) []Status {
 		}
 		if r, ok := st.Apps[a.Name]; ok {
 			s.Via, s.Local, s.Off, s.Path = ViaCore, r.Version, r.Off, appDir(a.Name)
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				limit <- struct{}{}
-				defer func() { <-limit }()
-				if r.Tag != "" { // from a release: compare releases, no git needed
-					s.Remote = ""
-					if latest := LatestRelease(ctx, a.Repo); latest != "" {
-						s.Update, s.Remote = latest != r.Tag, strings.TrimPrefix(latest, "v")
-					}
-					return
-				}
-				head := remoteHead(ctx, a)
-				if head == "" {
-					s.Remote = ""
-					return
-				}
-				s.Update = head != r.Commit
-				s.Remote = r.Version
-				if s.Update {
-					s.Remote = short(head)
-					if a.Pkg != nil && strings.Contains(a.Pkg.Version, short(head)) {
-						s.Remote = a.Pkg.Version
-					}
-				}
-			}()
 			continue
 		}
 		for _, n := range a.PackageNames() {
@@ -111,7 +126,6 @@ func Scan(ctx context.Context, c *catalog.Catalog, st *State) []Status {
 			s.findInPath(a)
 		}
 	}
-	wg.Wait()
 	return out
 }
 

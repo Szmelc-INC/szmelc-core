@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.11.0-dev"
+var Version = "0.12.0-dev"
 
 // App carries what commands share.
 type App struct {
@@ -91,10 +91,10 @@ func NewRoot(a *App) *cobra.Command {
 		cmds      []*cobra.Command
 	}{
 		{"find", "Find", []*cobra.Command{a.listCmd(), a.scanCmd(), a.infoCmd(), a.detectCmd()}},
-		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.launcherCmd(), a.repoCmd()}},
+		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.reinstallCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.launcherCmd(), a.repoCmd(), a.fixCmd()}},
 		{"system", "System", []*cobra.Command{a.fetchCmd(), a.toolsCmd(), a.daemonsCmd(), a.psCmd()}},
 		{"agent", "Agent", []*cobra.Command{a.agentCmd()}},
-		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.mcpCmd(), a.tuiCmd(), a.monitorCmd(), a.versionCmd()}},
+		{"setup", "Setup", []*cobra.Command{a.wizardCmd(), a.shellCmd(), a.configCmd(), a.mcpCmd(), a.tuiCmd(), a.monitorCmd(), a.versionCmd()}},
 	}
 	for _, g := range groups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
@@ -225,7 +225,7 @@ func (a *App) perform(what string, steps []step) error {
 		return nil
 	}
 	verb := "run"
-	if w := strings.ToLower(what); slices.Contains([]string{"install", "update", "uninstall"}, w) {
+	if w := strings.ToLower(what); slices.Contains([]string{"install", "update", "reinstall", "uninstall", "fix"}, w) {
 		verb = w
 	}
 	if admin && runtime.GOOS == "windows" && !platform.IsAdmin() {

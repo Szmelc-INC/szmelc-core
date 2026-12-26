@@ -334,7 +334,7 @@ func (a *App) installSelf(user bool, name string) error {
 	if runtime.GOOS == "windows" {
 		a.say("New windows and tabs know the command %s", ui.Accent.Render(name))
 	}
-	a.say("Next: %s", ui.Accent.Render(name+" list"))
+	a.say("Next: %s, or just see what there is: %s", ui.Accent.Render(name+" wizard"), ui.Accent.Render(name+" list"))
 	return nil
 }
 

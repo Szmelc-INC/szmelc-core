@@ -220,6 +220,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
     <tr><td><code>szmelc detect</code></td><td>system, package managers with their repositories, tools</td></tr>
     <tr><td><code>szmelc install NAME...</code></td><td>installs an app, or a system package when the name is not Szmelc</td></tr>
     <tr><td><code>szmelc update</code>, <code>uninstall</code></td><td>without a name, <code>update</code> covers everything and <code>uninstall</code> removes szmelc itself</td></tr>
+    <tr><td><code>szmelc wizard</code></td><td>first-run setup in the TUI: what this system is, what needs repair, apps to install, options; the last page lists the commands before it runs them</td></tr>
+    <tr><td><code>szmelc fix [NAME...]</code></td><td>checks and repairs dependencies, PATH, commands, launchers and shell extras; <code>--json</code> only reports</td></tr>
+    <tr><td><code>szmelc reinstall NAME...</code></td><td>installs apps again from scratch, keeping their settings</td></tr>
     <tr><td><code>szmelc on</code>, <code>off</code>, <code>toggle NAME</code></td><td>switches an app without uninstalling it; <code>shell</code> is the aliases and PATH</td></tr>
     <tr><td><code>szmelc launcher</code>, <code>launcher create|remove [NAME]</code>, <code>launcher fix</code></td><td>launchers of installed apps: the Start Menu folder Szmelc, the Szmelc menu on Linux, desktop shortcuts with <code>--desktop</code></td></tr>
     <tr><td><code>szmelc repo add saur</code></td><td>adds the signed pacman repository</td></tr>

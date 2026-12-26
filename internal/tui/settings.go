@@ -34,6 +34,8 @@ var settingsItems = []setting{
 	{label: "Update everything", args: []string{"update"}, desc: "szmelc update"},
 	{label: "Refresh lists", args: []string{"scan", "--refresh"}, desc: "szmelc scan --refresh"},
 	{label: "Detect system", args: []string{"detect"}, desc: "szmelc detect"},
+	{label: "Fix everything", args: []string{"fix"}, desc: "szmelc fix"},
+	{label: "Setup wizard", args: []string{"wizard"}, desc: "szmelc wizard"},
 	{label: "Fix launchers", args: []string{"launcher", "fix"}, desc: "szmelc launcher fix"},
 	{label: "Add SAUR", args: []string{"repo", "add", "saur"}, desc: "szmelc repo add saur"},
 	{label: "All settings", args: []string{"config"}, desc: "szmelc config"},

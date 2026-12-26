@@ -172,26 +172,54 @@ func setHookIn(f string, on bool) error {
 		if !apps.InstalledSelf(self) {
 			return errors.New("install szmelc first, this copy is temporary: szmelc install --user")
 		}
-		nl := "\n"
-		if strings.HasSuffix(f, ".ps1") {
-			nl = "\r\n"
-		}
 		if s != "" && !strings.HasSuffix(s, "\n") {
-			s += nl
+			s += lineEnd(f)
 		}
-		q := shQuote(msysPath(self))
-		body := "[ -x " + q + ` ] && eval "$(` + q + ` shell sh)"`
-		switch {
-		case strings.HasSuffix(f, ".fish"):
-			body = "test -x " + q + "; and " + q + " shell fish | source"
-		case strings.HasSuffix(f, ".ps1"):
-			q = psQuote(self)
-			body = "if (Test-Path -LiteralPath " + q + ") { & " + q + " shell pwsh | Out-String | Invoke-Expression }"
-		}
-		s += hookStart + nl + body + nl + hookEnd + nl
+		s += hookBlock(f, self)
 	}
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return err
 	}
 	return catalog.WriteFile(f, []byte(s), mode)
+}
+
+func lineEnd(f string) string {
+	if strings.HasSuffix(f, ".ps1") {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+// hookBlock is the block startup file f gets: it loads the extras of the
+// szmelc at self.
+func hookBlock(f, self string) string {
+	nl := lineEnd(f)
+	q := shQuote(msysPath(self))
+	body := "[ -x " + q + ` ] && eval "$(` + q + ` shell sh)"`
+	switch {
+	case strings.HasSuffix(f, ".fish"):
+		body = "test -x " + q + "; and " + q + " shell fish | source"
+	case strings.HasSuffix(f, ".ps1"):
+		q = psQuote(self)
+		body = "if (Test-Path -LiteralPath " + q + ") { & " + q + " shell pwsh | Out-String | Invoke-Expression }"
+	}
+	return hookStart + nl + body + nl + hookEnd + nl
+}
+
+// staleHooks are the startup files whose szmelc block is not the one this
+// szmelc would write: it starts a szmelc that moved, or has no end line.
+func staleHooks(self string) []string {
+	var out []string
+	for _, f := range rcFiles() {
+		b, _ := os.ReadFile(f)
+		s := strings.ReplaceAll(string(b), "\r\n", "\n")
+		i := strings.Index(s, hookStart)
+		if i < 0 {
+			continue
+		}
+		if !strings.HasPrefix(s[i:], strings.ReplaceAll(hookBlock(f, self), "\r\n", "\n")) {
+			out = append(out, f)
+		}
+	}
+	return out
 }

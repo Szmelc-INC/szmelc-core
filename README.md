@@ -34,6 +34,9 @@ On Arch with [SAUR](https://szmelc-inc.github.io/SAUR/): `pacman -S szmelc`.
 | `szmelc detect` | system, package managers with their repositories, tools |
 | `szmelc install NAME...` | installs an app, or a system package when the name is not Szmelc |
 | `szmelc update`, `uninstall` | without a name, `update` covers everything and `uninstall` removes szmelc itself |
+| `szmelc wizard` | first-run setup in the TUI: what this system is, what needs repair, apps to install, options; the last page lists the commands before it runs them |
+| `szmelc fix [NAME...]` | checks and repairs dependencies, PATH, commands, launchers and shell extras; `--json` only reports |
+| `szmelc reinstall NAME...` | installs apps again from scratch, keeping their settings |
 | `szmelc on`, `off`, `toggle NAME` | switches an app without uninstalling it; `shell` is the aliases and PATH |
 | `szmelc launcher [list]`, `launcher create\|remove [NAME...]`, `launcher fix` | menu and desktop launchers of installed apps (below); `create --desktop` adds desktop shortcuts |
 | `szmelc repo add saur` | adds the signed pacman repository |

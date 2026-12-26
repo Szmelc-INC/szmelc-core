@@ -384,6 +384,9 @@ func (a *App) updateCmd() *cobra.Command {
 			p := a.platform()
 			var steps []step
 			var pac []string
+			var need []string
+			users := map[string][]string{}
+			build := map[string]bool{}
 			for _, s := range all {
 				if !s.Update || len(want) > 0 && !want[s.Name] {
 					continue
@@ -394,6 +397,21 @@ func (a *App) updateCmd() *cobra.Command {
 				case s.Via == apps.ViaPacman:
 					pac = append(pac, saurName(s))
 				case s.Via == apps.ViaCore:
+					built := a.release(s.App) == nil // ready programs need no build tools
+					if built {
+						for _, t := range apps.BuildTools(s.App) {
+							build[t] = true
+						}
+					}
+					for _, t := range apps.Requires(s.App, built) {
+						if apps.HasTool(t) {
+							continue
+						}
+						if !slices.Contains(need, t) {
+							need = append(need, t)
+						}
+						users[t] = append(users[t], s.Name)
+					}
 					steps = append(steps, a.buildStep(st, s.App))
 				case s.Name == "szmelc":
 					steps = append(steps, a.updateSelfStep(s))
@@ -401,6 +419,11 @@ func (a *App) updateCmd() *cobra.Command {
 					a.say("%s at %s was installed by other means; update it the same way", s.Name, s.Path)
 				}
 			}
+			pre, err := a.depSteps(p, need, users, build, apps.HasTool)
+			if err != nil {
+				return err
+			}
+			steps = append(pre, steps...)
 			if len(pac) > 0 {
 				steps = append([]step{{argv: pacmanUpdate(p, pac, a.Yes)}}, steps...)
 			}

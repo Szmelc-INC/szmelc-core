@@ -23,8 +23,9 @@ const globalHelp = `
 | F1, ? | this help, about the tab you are looking at |
 | F2, , | settings and control panel |
 | :, ctrl+p | command palette; type any szmelc command too |
-| tab, shift+tab | next, previous tab |
-| 1-9 | tab of this section |
+| tab, shift+tab | next, previous tab, wrapping around; through the lists of a tab that has its own (F10) |
+| 1-9 | tab N of this view (the lists of F10) |
+| esc | one level up: closes a filter or window, releases a pane; enough of them return to the tab bar, where tab and 1-9 pick tabs again |
 | [ ], ctrl+left/right, F3 | previous, next view |
 | F5 | refresh this tab |
 | q, ctrl+c | quit |

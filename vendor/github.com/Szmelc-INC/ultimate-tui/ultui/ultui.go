@@ -57,6 +57,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 // View draws the layout at the last size it was given.
 func (m *Model) View() string { return m.m.View() }
 
+// AtTop reports whether the layout is at its top focus level: no pane locked,
+// no overlay (help, palette, menu, editor, ...) open and no Esc buffered for
+// a raw pane. Then an Esc means nothing to the layout and the host may use it
+// to move its own focus up (back to its tab bar, say); otherwise the host
+// should pass the Esc on, so each press climbs one level.
+func (m *Model) AtTop() bool { return m.m.AtTop() }
+
 // Close stops the child processes and frees the ptys.
 func (m *Model) Close() { m.m.Close() }
 

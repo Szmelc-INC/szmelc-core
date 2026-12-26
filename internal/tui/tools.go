@@ -141,6 +141,11 @@ func (t *toolsTab) setView(v int) {
 	t.view, t.filter, t.typing = v, "", false
 }
 
+// Pages makes the three lists a tab set: Tab, Shift+Tab and 1-3 move through
+// them (Paged).
+func (t *toolsTab) Pages() Carousel { return Carousel{t.view, len(toolsViews)} }
+func (t *toolsTab) SetPage(i int)   { t.setView(i) }
+
 func (t *toolsTab) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case toolsMgrMsg:
@@ -211,8 +216,6 @@ func (t *toolsTab) key(k tea.KeyMsg) tea.Cmd {
 		t.typing = true
 	case "v":
 		t.setView((t.view + 1) % 3)
-	case "1", "2", "3":
-		t.setView(int(k.String()[0] - '1'))
 	case "r", "f5":
 		return t.probe()
 	case "enter":
@@ -532,7 +535,7 @@ func (t *toolsTab) Keys() []Hint {
 	case viewTools:
 		enter = "path"
 	}
-	return []Hint{{"v", "view"}, {"enter", enter}, {"/", "filter"}, {"r", "re-probe"}}
+	return []Hint{{"tab", "next list"}, {"enter", enter}, {"/", "filter"}, {"r", "re-probe"}}
 }
 
 func (t *toolsTab) Help() string {
@@ -540,7 +543,7 @@ func (t *toolsTab) Help() string {
 
 | Key | Action |
 |---|---|
-| v, 1 2 3 | switch the list: Managers, Repositories, Tools |
+| tab, shift+tab, 1 2 3, v | switch the list: Managers, Repositories, Tools (wraps around) |
 | up/down, j/k, wheel | move |
 | click, click again | select, enter |
 | enter | manager: full view (` + "`szmelc tools NAME`" + `); repository that szmelc can add: ` + "`szmelc repo add`" + `; tool: show its path |

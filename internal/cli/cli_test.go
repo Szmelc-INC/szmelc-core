@@ -139,3 +139,60 @@ func TestMonitorNewList(t *testing.T) {
 		t.Errorf("tui with a bad view: %v", err)
 	}
 }
+
+func TestDepSteps(t *testing.T) {
+	var b bytes.Buffer
+	a := &App{Out: &b, Err: &b, In: strings.NewReader(""), DryRun: true, NoColor: true, info: platform.Synthetic("windows", false, "winget")}
+	none := func(string) bool { return false }
+	users := map[string][]string{"node": {"sernicord"}, "pnpm": {"sernicord"}, "pacman": {"saur"}}
+	steps, err := a.depSteps(a.info, []string{"node", "pnpm", "pacman"}, users, map[string]bool{"git": true}, none)
+	if err != nil || len(steps) != 3 || !steps[0].soft || steps[2].run == nil {
+		t.Fatalf("steps %v, err %v", steps, err)
+	}
+	if err := a.perform("Install", steps); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, w := range []string{"Missing dependencies", "winget OpenJS.NodeJS.LTS", "(sernicord)", "no way to install it here", "(saur)",
+		"winget install --exact --id pnpm.pnpm", "(as Administrator)", "check node, pnpm", "dry run"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("plan lacks %q:\n%s", w, out)
+		}
+	}
+	if _, err := a.depSteps(a.info, []string{"pacman"}, users, map[string]bool{"pacman": true}, none); err == nil {
+		t.Error("a build tool with no way to install it is not an error")
+	}
+	if s, err := a.depSteps(a.info, nil, users, nil, none); s != nil || err != nil {
+		t.Errorf("nothing missing: %v %v", s, err)
+	}
+}
+
+func TestSoftStepGoesOn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs false(1)")
+	}
+	var b bytes.Buffer
+	a := &App{Out: &b, Err: &b, In: strings.NewReader(""), Yes: true, ctx: context.Background()}
+	ran := false
+	err := a.perform("Install", []step{{argv: []string{"false"}, soft: true}, {text: "check", run: func() error { ran = true; return nil }}})
+	if err == nil || !ran {
+		t.Errorf("err %v, check ran %v", err, ran)
+	}
+	ran = false
+	if err := a.perform("Install", []step{{argv: []string{"false"}}, {text: "check", run: func() error { ran = true; return nil }}}); err == nil || ran {
+		t.Errorf("a failed command did not stop the plan: %v", err)
+	}
+}
+
+func TestElevatedAs(t *testing.T) {
+	a := &App{info: &platform.Info{Elevate: "doas -n"}}
+	if got := a.elevatedAs([]step{{argv: []string{"doas", "-n", "apk", "add", "jq"}}}); got != "root" {
+		t.Errorf("doas: %q", got)
+	}
+	if got := a.elevatedAs([]step{{argv: []string{"brew", "install", "jq"}}, {text: "x"}}); got != "" {
+		t.Errorf("brew: %q", got)
+	}
+	if got := a.elevatedAs([]step{{admin: true}}); got != "Administrator" {
+		t.Errorf("windows: %q", got)
+	}
+}

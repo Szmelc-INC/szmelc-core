@@ -27,7 +27,9 @@ func (a *App) installCmd() *cobra.Command {
 		Long: "Without a name: install Szmelc Core itself, for everyone or with --user just for you.\n" +
 			"With names: install Szmelc apps the best way this system offers, as a signed package from\n" +
 			"SAUR on Arch, otherwise built from source in your home directory. A name that is not\n" +
-			"Szmelc goes to the system's own package manager.",
+			"Szmelc goes to the system's own package manager.\n\n" +
+			"Programs the apps need and you lack are listed first, with the way to get each, and one\n" +
+			"ENTER installs them all as root or Administrator, then checks each one.",
 		Example:           "szmelc install --user\nszmelc install pipefire termo\nszmelc install --system htop",
 		ValidArgsFunction: a.completeApps(false),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -147,8 +149,8 @@ func (a *App) depSteps(p *platform.Info, need []string, users map[string][]strin
 	plan := p.PlanDeps(need, has)
 	a.title("Missing dependencies")
 	for _, t := range need {
-		via, ok := plan.Via[t]
-		if !ok {
+		via := "via " + plan.Via[t]
+		if _, ok := plan.Via[t]; !ok {
 			via = ui.Danger.Render("no way to install it here")
 			if h := depHints[t]; h != "" {
 				via += ui.Muted.Render(", get it from " + h)

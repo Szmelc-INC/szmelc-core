@@ -79,27 +79,11 @@ func LoadState() (*State, error) {
 // szmelc processes working at once do not lose each other's apps. A nil record
 // removes the app.
 func (s *State) set(name string, r *Record) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+	unlock, err := lock(s.path)
+	if err != nil {
 		return err
 	}
-	lock := s.path + ".lock"
-	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
-		err := os.Mkdir(lock, 0o755)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return err
-		}
-		// Held for milliseconds in normal use: anything older was left by a crash.
-		if st, err := os.Stat(lock); err == nil && time.Since(st.ModTime()) > 10*time.Second {
-			_ = os.Remove(lock)
-		}
-		if time.Since(start) > 15*time.Second {
-			return fmt.Errorf("%s is locked by another szmelc", s.path)
-		}
-	}
-	defer os.Remove(lock)
+	defer unlock()
 	now, err := LoadState()
 	if err != nil {
 		return err
@@ -115,6 +99,31 @@ func (s *State) set(name string, r *Record) error {
 		return err
 	}
 	return catalog.WriteFile(s.path, append(b, '\n'), 0o644)
+}
+
+// lock takes a lock on a file shared by several szmelc processes: a directory
+// next to it, which only one process can create.
+func lock(path string) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	l := path + ".lock"
+	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		err := os.Mkdir(l, 0o755)
+		if err == nil {
+			return func() { _ = os.Remove(l) }, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
+		// Held for milliseconds in normal use: anything older was left by a crash.
+		if st, err := os.Stat(l); err == nil && time.Since(st.ModTime()) > 10*time.Second {
+			_ = os.Remove(l)
+		}
+		if time.Since(start) > 15*time.Second {
+			return nil, fmt.Errorf("%s is locked by another szmelc", path)
+		}
+	}
 }
 
 func appDir(name string) string { return filepath.Join(DataDir(), "apps", name) }

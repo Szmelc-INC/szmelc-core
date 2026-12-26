@@ -45,7 +45,7 @@ func (a *App) installCmd() *cobra.Command {
 			}
 			p := a.platform()
 			var steps []step
-			var pkgs, native, need []string
+			var pkgs, native, need, packaged []string
 			users := map[string][]string{} // missing program -> apps that need it
 			build := map[string]bool{}     // programs a build here needs
 			hint := false
@@ -61,6 +61,7 @@ func (a *App) installCmd() *cobra.Command {
 				arch := p.PrimaryMgr == "pacman" && app.Pkg != nil
 				if arch && !source && p.HasRepo("saur") {
 					pkgs = append(pkgs, "saur/"+app.Pkg.Name) // pacman brings its dependencies itself
+					packaged = append(packaged, app.Name)
 					continue
 				}
 				if why := apps.CanBuild(app); why != "" {
@@ -112,6 +113,10 @@ func (a *App) installCmd() *cobra.Command {
 			}
 			if len(pkgs) > 0 {
 				pre = append(pre, step{argv: p.Command(m, platform.Install, a.Yes, pkgs...)})
+			}
+			if len(packaged) > 0 && a.cfg.Launchers != "off" {
+				steps = append(steps, step{text: "add launchers of " + strings.Join(packaged, ", ") + " to " + menuName(a.cfg.Launchers == "desktop"),
+					run: func() error { a.autoLaunchers(packaged...); return nil }})
 			}
 			return a.perform("Install", append(pre, steps...))
 		},
@@ -219,6 +224,7 @@ func (a *App) buildStep(st *apps.State, app *catalog.App) step {
 	if rel := a.release(app); rel != nil {
 		text = fmt.Sprintf("download %s %s from %s into %s", app.Name, rel.Tag, app.URL(), tilde(apps.BinDir()))
 	}
+	text += a.launcherNote()
 	return step{
 		text: text,
 		run: func() error {
@@ -229,6 +235,7 @@ func (a *App) buildStep(st *apps.State, app *catalog.App) step {
 			}
 			a.ok("%s %s: %s", app.Name, r.Version, strings.Join(r.Bins, ", "))
 			a.pathHint(apps.BinDir())
+			a.autoLaunchers(app.Name)
 			return nil
 		},
 	}
@@ -306,6 +313,17 @@ func (a *App) installSelf(user bool, name string) error {
 		steps = append(steps, step{text: "add " + dir + " to your PATH", run: func() error {
 			_, err := apps.AddUserPath(dir)
 			return err
+		}})
+	}
+	if a.cfg.Launchers != "off" {
+		ls := []apps.Launcher{apps.CoreLauncher(target)}
+		a.withDesktop(ls)
+		l := ls[0]
+		steps = append(steps, step{text: "add the launcher " + l.Name + " to " + menuName(l.Desktop), run: func() error {
+			if _, err := apps.CreateLaunchers([]apps.Launcher{l}); err != nil {
+				fmt.Fprintf(a.Err, "note: launcher of szmelc: %v\n", err) // szmelc works without it
+			}
+			return nil
 		}})
 	}
 	if err := a.perform("Install Szmelc Core", steps); err != nil || a.DryRun {
@@ -458,7 +476,7 @@ func (a *App) uninstallCmd() *cobra.Command {
 			}
 			p := a.platform()
 			var steps []step
-			var pkgs []string
+			var pkgs, packaged []string
 			for _, n := range args {
 				app := c.Find(n)
 				if app == nil {
@@ -467,16 +485,22 @@ func (a *App) uninstallCmd() *cobra.Command {
 				s := apps.Scan(a.ctx, &catalog.Catalog{Apps: []catalog.App{*app}}, st)[0]
 				switch s.Via {
 				case apps.ViaCore:
-					steps = append(steps, step{text: "remove " + app.Name + " and its commands: " + strings.Join(app.Programs(), ", "),
+					text := "remove " + app.Name + " and its commands: " + strings.Join(app.Programs(), ", ")
+					if hasLaunchers(app.Name) {
+						text += ", and its launchers"
+					}
+					steps = append(steps, step{text: text,
 						run: func() error {
 							err := apps.Remove(st, app.Name)
 							if err == nil {
 								a.ok("%s removed", app.Name)
+								a.dropLaunchers(app.Name)
 							}
 							return err
 						}})
 				case apps.ViaPacman:
 					pkgs = append(pkgs, s.Package)
+					packaged = append(packaged, app.Name)
 				case apps.ViaPath:
 					return fmt.Errorf("%s was not installed by szmelc; it is at %s", app.Name, s.Path)
 				default:
@@ -485,6 +509,10 @@ func (a *App) uninstallCmd() *cobra.Command {
 			}
 			if len(pkgs) > 0 {
 				steps = append([]step{{argv: p.Command(p.Primary(), platform.Remove, a.Yes, pkgs...)}}, steps...)
+			}
+			if hasLaunchers(packaged...) {
+				steps = append(steps, step{text: "remove launchers of " + strings.Join(packaged, ", "),
+					run: func() error { a.dropLaunchers(packaged...); return nil }})
 			}
 			return a.perform("Uninstall", steps)
 		},
@@ -526,6 +554,9 @@ func (a *App) uninstallSelf() error {
 			_, err := apps.RemoveUserPath(bin)
 			return err
 		}})
+	}
+	if hasLaunchers(apps.CoreName) {
+		steps = append(steps, step{text: "remove the launcher Szmelc Core", run: func() error { a.dropLaunchers(apps.CoreName); return nil }})
 	}
 	if err := a.perform("Uninstall Szmelc Core", steps); err != nil || a.DryRun {
 		return err
@@ -599,6 +630,11 @@ func (a *App) switchCmd(verb string) *cobra.Command {
 					return err
 				}
 				a.ok("%s is %s", app.Name, onOff(want))
+				if want {
+					a.autoLaunchers(app.Name)
+				} else {
+					a.dropLaunchers(app.Name)
+				}
 				return nil
 			}
 			s := apps.Scan(a.ctx, &catalog.Catalog{Apps: []catalog.App{*app}}, st)[0]

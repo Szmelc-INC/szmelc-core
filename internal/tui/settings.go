@@ -30,9 +30,11 @@ var settingsItems = []setting{
 	{opt: "background", label: "Background", desc: "paint the theme background; off keeps the terminal's own"},
 	{opt: "mouse", label: "Mouse", desc: "clicks and wheel in the TUI"},
 	{opt: "elevate", label: "Root by", desc: "command used to become root; auto picks the first found"},
+	{opt: "launchers", label: "Launchers", desc: "install adds menu launchers; desktop adds desktop shortcuts too"},
 	{label: "Update everything", args: []string{"update"}, desc: "szmelc update"},
 	{label: "Refresh lists", args: []string{"scan", "--refresh"}, desc: "szmelc scan --refresh"},
 	{label: "Detect system", args: []string{"detect"}, desc: "szmelc detect"},
+	{label: "Fix launchers", args: []string{"launcher", "fix"}, desc: "szmelc launcher fix"},
 	{label: "Add SAUR", args: []string{"repo", "add", "saur"}, desc: "szmelc repo add saur"},
 	{label: "All settings", args: []string{"config"}, desc: "szmelc config"},
 }
@@ -66,6 +68,8 @@ func shown(opt, v string) string {
 		return "os"
 	case "start-view":
 		return "szmelc"
+	case "launchers":
+		return "menu"
 	}
 	return "auto"
 }

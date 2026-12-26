@@ -21,7 +21,7 @@ func TestPlanDepsWindows(t *testing.T) {
 	want := []string{
 		"runas winget install --exact --id Git.Git --accept-package-agreements --accept-source-agreements <- bash,git",
 		"runas winget install --exact --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements <- node",
-		"runas winget install --exact --id pnpm.pnpm --accept-package-agreements --accept-source-agreements <- pnpm",
+		"runas winget install --exact --id pnpm.pnpm --accept-package-agreements --accept-source-agreements --scope machine <- pnpm",
 	}
 	if got := argvs(p); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("steps:\n%s", strings.Join(got, "\n"))

@@ -205,9 +205,26 @@ func findBash() (string, error) {
 			}
 		}
 	}
-	if b, err := exec.LookPath("bash"); err == nil {
+	// scoop's git: git.exe in PATH is a shim, the real tree is under apps.
+	scoop := os.Getenv("SCOOP")
+	if scoop == "" && os.Getenv("USERPROFILE") != "" {
+		scoop = filepath.Join(os.Getenv("USERPROFILE"), "scoop")
+	}
+	for _, root := range []string{scoop, os.Getenv("SCOOP_GLOBAL"), os.Getenv("ProgramData") + `\scoop`} {
+		if c := filepath.Join(root, "apps", "git", "current", "bin", "bash.exe"); filepath.IsAbs(c) {
+			if _, err := os.Stat(c); err == nil {
+				return c, nil
+			}
+		}
+	}
+	// Any other bash in PATH, also one after System32's.
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		b := filepath.Join(d, "bash.exe")
 		l := strings.ToLower(b)
-		if !strings.Contains(l, `\system32\`) && !strings.Contains(l, `\windowsapps\`) {
+		if strings.Contains(l, `\system32\`) || strings.Contains(l, `\windowsapps\`) || !filepath.IsAbs(b) {
+			continue
+		}
+		if _, err := os.Stat(b); err == nil {
 			return b, nil
 		}
 	}

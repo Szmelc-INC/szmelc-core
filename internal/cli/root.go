@@ -24,7 +24,7 @@ import (
 )
 
 // Version is set at build time.
-var Version = "0.9.0-dev"
+var Version = "0.10.0-dev"
 
 // App carries what commands share.
 type App struct {
@@ -194,6 +194,7 @@ type step struct {
 	argv  []string
 	run   func() error
 	admin bool // needs Administrator on Windows (argv steps say so with platform.WinElevate)
+	soft  bool // a failed command is a warning, the plan goes on: a later step checks the result
 }
 
 // perform shows the plan, asks once, then runs it. Every change to the system
@@ -223,14 +224,22 @@ func (a *App) perform(what string, steps []step) error {
 		a.say("%s", ui.Muted.Render("dry run: nothing was changed"))
 		return nil
 	}
+	verb := "run"
+	if w := strings.ToLower(what); slices.Contains([]string{"install", "update", "uninstall"}, w) {
+		verb = w
+	}
 	if admin && runtime.GOOS == "windows" && !platform.IsAdmin() {
-		return a.relaunchAdmin()
+		return a.relaunchAdmin(verb)
 	}
 	if !a.Yes {
 		if !ui.IsTerminal(a.In) {
 			return errors.New("confirmation needed: run again with --yes")
 		}
-		fmt.Fprint(a.Out, "\n  Continue? [Y/n] ")
+		if as := a.elevatedAs(steps); as != "" {
+			fmt.Fprintf(a.Out, "\n  Press ENTER to %s all as %s (n cancels) ", verb, as)
+		} else {
+			fmt.Fprint(a.Out, "\n  Continue? [Y/n] ")
+		}
 		l, err := bufio.NewReader(a.In).ReadString('\n')
 		l = strings.ToLower(strings.TrimSpace(l))
 		if err != nil || l != "" && l != "y" && l != "yes" && l != "t" && l != "tak" {
@@ -250,20 +259,38 @@ func (a *App) perform(what string, steps []step) error {
 		c := exec.CommandContext(a.ctx, s.argv[0], s.argv[1:]...)
 		c.Stdin, c.Stdout, c.Stderr = a.In, a.Out, a.Err
 		if err := c.Run(); err != nil {
+			if s.soft { // the check after it says what is really missing
+				fmt.Fprintf(a.Err, "%s %s: %v\n", ui.Muted.Render("warning:"), quote(s.argv), err)
+				continue
+			}
 			return errors.Join(failed, fmt.Errorf("%s: %w", quote(s.argv), err))
 		}
 	}
 	return failed
 }
 
+// elevatedAs says who the plan runs commands as, when that is not the user:
+// "Administrator" on Windows, "root" elsewhere (sudo, doas and the like).
+func (a *App) elevatedAs(steps []step) string {
+	for _, s := range steps {
+		if s.admin {
+			return "Administrator"
+		}
+		if a.info != nil && len(s.argv) > 1 && a.info.Elevate != "" && s.argv[0] == strings.Fields(a.info.Elevate)[0] {
+			return "root"
+		}
+	}
+	return ""
+}
+
 // relaunchAdmin runs the same szmelc command again as Administrator (UAC), after
 // ENTER, and waits for it. The plan was shown already: ENTER is the consent.
-func (a *App) relaunchAdmin() error {
+func (a *App) relaunchAdmin(verb string) error {
 	if !a.Yes {
 		if !ui.IsTerminal(a.In) {
 			return errors.New("needs Administrator: run from an elevated terminal, or on a terminal to get the prompt")
 		}
-		fmt.Fprint(a.Out, "\n  Press ENTER to run as Administrator (Ctrl+C cancels) ")
+		fmt.Fprintf(a.Out, "\n  Press ENTER to %s all as Administrator (Ctrl+C cancels) ", verb)
 		if _, err := bufio.NewReader(a.In).ReadString('\n'); err != nil {
 			return errors.New("cancelled, nothing was changed")
 		}

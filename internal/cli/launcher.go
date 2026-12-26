@@ -22,8 +22,9 @@ func (a *App) launcherCmd() *cobra.Command {
 		Long: "Every installed Szmelc program gets a launcher with its name, an icon and its description:\n" +
 			"on Windows a shortcut in the Start Menu folder \"Szmelc\" (found by searching Szmelc), on\n" +
 			"Linux a desktop entry in the Szmelc menu and app search, on macOS an app in\n" +
-			"~/Applications/Szmelc; with --desktop also on the desktop. A launcher opens a terminal\n" +
-			"that stays open when the program ends; Szmelc Core's own launcher opens the TUI.\n\n" +
+			"~/Applications/Szmelc; with --desktop also on the desktop. A launcher of a command-line\n" +
+			"tool opens a terminal that stays open when the program ends; one with an interface of\n" +
+			"its own (TUI) closes with it. Szmelc Core's own launcher opens the TUI.\n\n" +
 			"install and uninstall add and remove launchers by themselves; the setting \"launchers\"\n" +
 			"(menu, desktop, off) chooses how. Without a subcommand: list.",
 		Example: "szmelc launcher\nszmelc launcher create --desktop\nszmelc launcher remove termo\nszmelc launcher fix",

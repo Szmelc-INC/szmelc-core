@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,8 +52,16 @@ func TestPublishedCatalogIsCurrent(t *testing.T) {
 	if err != nil || !bytes.Equal(b, embedded) {
 		t.Fatal("docs/catalog.json differs from internal/catalog/catalog.json: run make docs")
 	}
-	if _, err := parse(embedded); err != nil {
+	c, err := parse(embedded)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, a := range c.Apps {
+		for _, p := range a.TUI {
+			if !slices.Contains(a.Programs(), p) {
+				t.Errorf("%s: tui names %q, which is not one of its programs", a.Name, p)
+			}
+		}
 	}
 }
 
@@ -61,11 +70,24 @@ func TestCheckRefusesEscapes(t *testing.T) {
 		{Name: "../x", Repo: "a/b"}, {Name: "x", Repo: "a/b/c"}, {Name: "-x", Repo: "a/b"}, {Name: "x", Repo: "a"},
 		{Name: "x", Repo: "a/b", Build: &Build{Type: "copy", Out: map[string]string{"x": "../../etc/passwd"}}},
 		{Name: "x", Repo: "a/b", Build: &Build{Type: "copy", Out: map[string]string{"../x": "x"}}},
+		{Name: "x", Repo: "a/b", Title: "a\nExec=sh"}, {Name: "x", Repo: "a/b", Title: ".. "},
+		{Name: "x", Repo: "a/b", Icon: "../../c/d/HEAD/i.png"}, {Name: "x", Repo: "a/b", Icon: "/i.png"},
+		{Name: "x", Repo: "a/b", Icon: "i.svg"}, {Name: "x", Repo: "a/b", Icon: "i.png?x=.png"},
 		{Name: "x", Repo: "a/b", Build: &Build{Type: "go", Out: map[string]string{"x": "-toolexec=sh"}}},
 	} {
 		if a.check() == nil {
 			t.Errorf("accepted %+v", a)
 		}
+	}
+}
+
+func TestCheckAccepts(t *testing.T) {
+	a := App{Name: "cr0", Repo: "Szmelc-INC/CR0N0S", Title: "CR0N0S · zażółć", Icon: "packaging/icon.png"}
+	if err := a.check(); err != nil {
+		t.Error(err)
+	}
+	if got := a.IconURL(); got != RawURL+"/Szmelc-INC/CR0N0S/HEAD/packaging/icon.png" {
+		t.Errorf("IconURL = %s", got)
 	}
 }
 

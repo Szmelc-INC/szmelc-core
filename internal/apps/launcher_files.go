@@ -2,6 +2,7 @@ package apps
 
 import (
 	"bufio"
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/binary"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -133,8 +135,10 @@ func writeLinux(d dirs, l *Launcher) error {
 			if err := putFile(l, f, entry, 0o755); err != nil {
 				return err
 			}
-			if p, err := exec.LookPath("gio"); err == nil {
-				_ = exec.Command(p, "set", f, "metadata::trusted", "true").Run()
+			if p, err := exec.LookPath("gio"); err == nil && os.Getenv("DBUS_SESSION_BUS_ADDRESS") != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				_ = exec.CommandContext(ctx, p, "set", f, "metadata::trusted", "true").Run()
+				cancel()
 			}
 		}
 	}
@@ -462,6 +466,11 @@ func writeWindows(d dirs, ls []Launcher) ([]Launcher, error) {
 		return made, errs
 	}
 	if err := runShortcuts(list); err != nil {
+		for _, l := range made {
+			for _, f := range l.Files {
+				_ = os.Remove(f)
+			}
+		}
 		return nil, errors.Join(errs, err)
 	}
 	return made, errs

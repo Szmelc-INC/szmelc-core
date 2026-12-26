@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/apps"
+	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
 	"github.com/Szmelc-INC/szmelc-core/internal/ui"
 )
 
@@ -61,7 +62,15 @@ func (a *App) launcherCmd() *cobra.Command {
 				}
 				match := func(apps.Launcher) bool { return true }
 				if len(args) > 0 {
-					match = apps.OfApps(args...)
+					names := slices.Clone(args)
+					if c, _, err := a.load(); err == nil { // program and package names work too
+						for i, n := range names {
+							if app := c.Find(n); app != nil {
+								names[i] = app.Name
+							}
+						}
+					}
+					match = apps.OfApps(names...)
 				}
 				gone := slices.DeleteFunc(have, func(l apps.Launcher) bool { return !match(l) })
 				if len(gone) == 0 {
@@ -304,8 +313,18 @@ func (a *App) autoLaunchers(names ...string) {
 	if a.cfg.Launchers == "off" {
 		return
 	}
-	want, err := a.wantedLaunchers(names)
+	c, st, err := a.load()
 	if err == nil {
+		sub := &catalog.Catalog{}
+		for _, n := range names {
+			if app := c.Find(n); app != nil {
+				sub.Apps = append(sub.Apps, *app)
+			}
+		}
+		var want []apps.Launcher
+		for _, s := range apps.Local(sub, st) {
+			want = append(want, apps.ForApp(s)...) // none for an app without programs
+		}
 		for i := range want {
 			want[i].Desktop = a.cfg.Launchers == "desktop"
 		}

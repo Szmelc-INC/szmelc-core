@@ -405,7 +405,11 @@ func (a *App) uninstallCmd() *cobra.Command {
 				s := apps.Scan(a.ctx, &catalog.Catalog{Apps: []catalog.App{*app}}, st)[0]
 				switch s.Via {
 				case apps.ViaCore:
-					steps = append(steps, step{text: "remove " + app.Name + " and its commands: " + strings.Join(app.Programs(), ", "),
+					text := "remove " + app.Name + " and its commands: " + strings.Join(app.Programs(), ", ")
+					if hasLaunchers(app.Name) {
+						text += ", and its launchers"
+					}
+					steps = append(steps, step{text: text,
 						run: func() error {
 							err := apps.Remove(st, app.Name)
 							if err == nil {

@@ -252,25 +252,15 @@ func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Files of the same programs under an old name would stay behind.
-	var stale []Launcher
-	for _, o := range old {
-		if i := slices.IndexFunc(ls, func(l Launcher) bool { return l.Key() == o.Key() }); i >= 0 {
-			stale = append(stale, o)
-		}
-	}
 	made, err := writeLaunchers(runtime.GOOS, d, ls)
-	keep := func(f string) bool {
-		for _, m := range made {
-			if slices.Contains(m.Files, f) {
-				return true
-			}
+	// Files of the same programs under an old name would stay behind.
+	for _, o := range old {
+		i := slices.IndexFunc(made, func(m Launcher) bool { return m.Key() == o.Key() })
+		if i < 0 {
+			continue
 		}
-		return false
-	}
-	for _, s := range stale {
-		for _, f := range s.Files {
-			if !keep(f) {
+		for _, f := range o.Files {
+			if !slices.Contains(made[i].Files, f) {
 				_ = os.RemoveAll(f)
 			}
 		}

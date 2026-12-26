@@ -64,10 +64,10 @@ func (l *Launcher) Problem() string {
 	return ""
 }
 
-// AppTitle is how menus call an app: its title in the catalog, the repository's name when it only
-// spells the app's name differently (CommanDOS, BashArmor, Agentic-101),
-// otherwise the name with capitals (Termo, Szmelc Router; CDVD and LFN have no
-// vowels, so they are read as letters).
+// AppTitle is how menus call an app: its title in the catalog, if it has one;
+// the repository's name when it only spells the app's name differently
+// (CommanDOS, BashArmor, Agentic-101); otherwise the name with capitals (Termo,
+// Szmelc Router; CDVD and LFN have no vowels, so they are read as letters).
 func AppTitle(a *catalog.App) string {
 	if a.Title != "" {
 		return a.Title

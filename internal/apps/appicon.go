@@ -27,22 +27,20 @@ func withIcons(ls []Launcher) []Launcher {
 	ctx, cancel := context.WithTimeout(context.Background(), iconTimeout)
 	defer cancel()
 	ls = slices.Clone(ls)
+	arts := map[string]*[]byte{} // programs of one app share an icon
 	var wg sync.WaitGroup
-	for i := range ls {
-		l := &ls[i]
-		// Programs of one app share an icon: the first downloads it.
-		if l.Icon != "" && slices.IndexFunc(ls, func(o Launcher) bool { return o.Icon == l.Icon }) == i {
-			wg.Go(func() { l.art, _ = appIcon(ctx, l.App, l.Icon) })
+	for _, l := range ls {
+		if l.Icon != "" && arts[l.Icon] == nil {
+			art := new([]byte)
+			arts[l.Icon] = art
+			wg.Go(func() { *art, _ = appIcon(ctx, l.App, l.Icon) })
 		}
 	}
 	wg.Wait()
 	for i := range ls {
-		l := &ls[i]
-		if l.Icon != "" {
-			l.art = ls[slices.IndexFunc(ls, func(o Launcher) bool { return o.Icon == l.Icon })].art
+		if art := arts[ls[i].Icon]; art != nil {
+			ls[i].art = *art
 		}
-	}
-	for i := range ls {
 		if ls[i].art == nil {
 			ls[i].Icon = ""
 		}

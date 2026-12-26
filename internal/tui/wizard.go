@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/apps"
 	"github.com/Szmelc-INC/szmelc-core/internal/cli"
@@ -382,7 +383,7 @@ func (w *wizard) View() string {
 	w.top = min(w.top, max(0, len(lines)-room))
 	end := min(len(lines), w.top+room)
 	for _, l := range lines[w.top:end] {
-		b.WriteString(ui.Cut(l, max(10, w.w-1)) + "\n")
+		b.WriteString(ansi.Truncate(l, max(10, w.w-1), "…") + "\n")
 	}
 	for i := end - w.top; i < room; i++ {
 		b.WriteString("\n")

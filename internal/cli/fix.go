@@ -248,22 +248,9 @@ func (a *App) appFinding(st *apps.State, s apps.Status, deps *needs) Finding {
 // launcherFinding compares the launchers with what is installed. With the
 // setting launchers=off only stale ones are removed.
 func (a *App) launcherFinding(names []string) (Finding, bool) {
-	create, remove, err := a.launcherPlan()
+	create, remove, err := a.fixLaunchers(names)
 	if err != nil {
 		return Finding{Area: "launchers", Name: "launchers", Detail: err.Error()}, true
-	}
-	if a.cfg.Launchers == "off" {
-		create = nil
-	}
-	if len(names) > 0 {
-		c, _, _ := a.load()
-		var full []string
-		for _, n := range names {
-			full = append(full, c.Find(n).Name)
-		}
-		in := apps.OfApps(full...)
-		create = slices.DeleteFunc(create, func(l apps.Launcher) bool { return !in(l) })
-		remove = slices.DeleteFunc(remove, func(l apps.Launcher) bool { return !in(l) })
 	}
 	have, _ := apps.LoadLaunchers()
 	if len(have)+len(create)+len(remove) == 0 {
@@ -273,16 +260,62 @@ func (a *App) launcherFinding(names []string) (Finding, bool) {
 	var parts []string
 	if len(create) > 0 {
 		parts = append(parts, fmt.Sprintf("%d missing or broken: %s", len(create), short(launcherNames(create))))
-		f.steps = append(f.steps, a.createStep(create))
 	}
 	if len(remove) > 0 {
 		parts = append(parts, fmt.Sprintf("%d stale: %s", len(remove), short(launcherNames(remove))))
-		f.steps = append([]step{removeStep(remove, a, false)}, f.steps...)
 	}
-	if len(parts) > 0 {
-		f.OK, f.Detail, f.Fix = false, strings.Join(parts, "; "), "make the launchers match the installed apps"
+	if len(parts) == 0 {
+		return f, true
 	}
+	f.OK, f.Detail, f.Fix = false, strings.Join(parts, "; "), "make the launchers match the installed apps"
+	f.steps = []step{a.launcherSync(names, f.Fix+": "+strings.Join(parts, "; "))}
 	return f, true
+}
+
+// launcherSync makes the launchers match, planned again when it runs: the
+// steps before it may move the commands launchers start.
+func (a *App) launcherSync(names []string, text string) step {
+	return step{text: text, run: func() error {
+		create, remove, err := a.fixLaunchers(names)
+		if err != nil {
+			return err
+		}
+		var errs []error
+		if len(remove) > 0 {
+			errs = append(errs, removeStep(remove, a, false).run())
+		}
+		if len(create) > 0 {
+			errs = append(errs, a.createStep(create).run())
+		}
+		return errors.Join(errs...)
+	}}
+}
+
+// fixLaunchers is the launcher plan of szmelc fix, for the named apps or all.
+func (a *App) fixLaunchers(names []string) (create, remove []apps.Launcher, err error) {
+	create, remove, err = a.launcherPlan()
+	if err != nil {
+		return nil, nil, err
+	}
+	if a.cfg.Launchers == "off" {
+		create = nil
+	}
+	if len(names) > 0 {
+		c, _, err := a.load()
+		if err != nil {
+			return nil, nil, err
+		}
+		var full []string
+		for _, n := range names {
+			if app := c.Find(n); app != nil {
+				full = append(full, app.Name)
+			}
+		}
+		in := apps.OfApps(full...)
+		out := func(l apps.Launcher) bool { return !in(l) }
+		create, remove = slices.DeleteFunc(create, out), slices.DeleteFunc(remove, out)
+	}
+	return create, remove, nil
 }
 
 // filesFindings are commands that lead nowhere and builds that crashed.
@@ -321,9 +354,10 @@ func filesFindings(st *apps.State) []Finding {
 
 // FixSteps turns findings into the plan szmelc fix runs: missing programs
 // first, then the rest in order.
-func (a *App) fixSteps(fs []Finding) ([]step, error) {
+func (a *App) fixSteps(names []string, fs []Finding) ([]step, error) {
 	n := newNeeds()
 	var steps []step
+	rebuilt, sync := false, false
 	for _, f := range fs {
 		if f.OK {
 			continue
@@ -334,6 +368,11 @@ func (a *App) fixSteps(fs []Finding) ([]step, error) {
 			continue
 		}
 		steps = append(steps, f.steps...)
+		rebuilt = rebuilt || f.Area == "app" && len(f.steps) > 0
+		sync = sync || f.Area == "launchers"
+	}
+	if rebuilt && !sync && a.cfg.Launchers != "off" {
+		steps = append(steps, a.launcherSync(names, "check the launchers again"))
 	}
 	pre, err := a.depSteps(a.platform(), n.list, n.users, n.build, apps.HasTool)
 	return append(pre, steps...), err
@@ -349,13 +388,13 @@ func (a *App) Fix(names []string) error {
 		return a.printJSON(fs)
 	}
 	a.showFindings(fs)
-	steps, err := a.fixSteps(fs)
+	steps, err := a.fixSteps(names, fs)
 	if err != nil {
 		return err
 	}
 	if len(steps) == 0 {
 		if slices.ContainsFunc(fs, func(f Finding) bool { return !f.OK }) {
-			return errors.New("nothing szmelc can repair by itself: see the hints above")
+			return errors.New("the rest needs you: see the hints above")
 		}
 		a.ok("everything is in order")
 		return nil

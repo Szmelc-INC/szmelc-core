@@ -60,7 +60,7 @@ var wizardTools = []string{"git", "curl", "wget", "go", "make", "cc", "bash"}
 func (a *App) WizardData() (*WizardData, error) {
 	p := a.platform()
 	d := &WizardData{System: p, Admin: p.Root || runtime.GOOS == "windows" && platform.IsAdmin(), Core: apps.CorePath(),
-		Launchers: a.cfg.Launchers}
+		Launchers: a.cfg.Launchers, Tools: []string{}, Lacking: []string{}}
 	if d.Launchers == "" {
 		d.Launchers = "menu"
 	}

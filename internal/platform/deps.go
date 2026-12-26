@@ -44,6 +44,12 @@ var depSkip = []string{"yay", "paru", "flatpak", "snap"}
 
 var winMgrs = []string{"winget", "scoop", "choco"}
 
+// wingetPortable are winget packages without an installer (type "portable").
+// winget puts them in the user's profile unless told otherwise, and refuses to
+// do that as Administrator (0x8a15007d), so they need --scope machine. Not for
+// every package: GnuPG.GnuPG declares no scope and has no match with it.
+var wingetPortable = []string{"pnpm.pnpm", "jqlang.jq", "JernejSimoncic.Wget", "cURL.cURL", "ezwinports.make", "Gyan.FFmpeg"}
+
 func nodePkg() string {
 	if IsTermux() {
 		return "nodejs"
@@ -139,6 +145,9 @@ func (i *Info) PlanDeps(tools []string, has func(string) bool) DepPlan {
 		if g.m.Name == "winget" { // one package per run: its exit code then says which one failed
 			for _, pkg := range g.pkgs {
 				argv := []string{g.m.spec.bin, "install", "--exact", "--id", pkg, "--accept-package-agreements", "--accept-source-agreements"}
+				if slices.Contains(wingetPortable, pkg) {
+					argv = append(argv, "--scope", "machine")
+				}
 				if !i.Root {
 					argv = append([]string{WinElevate}, argv...)
 				}

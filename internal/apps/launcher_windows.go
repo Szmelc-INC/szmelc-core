@@ -125,6 +125,7 @@ var runShortcuts = func(list []shortcut) error {
 					return err
 				}
 			}
+			_ = os.Remove(s.Path) // overwriting would keep the old capitals of the name
 			return file.setString(mPersistFileSave, s.Path, 1)
 		})
 		if err != nil {

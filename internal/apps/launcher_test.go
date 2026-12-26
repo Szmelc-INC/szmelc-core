@@ -31,6 +31,9 @@ func TestAppTitle(t *testing.T) {
 			t.Errorf("AppTitle(%s) = %q, want %q", c.name, got, c.want)
 		}
 	}
+	if got := AppTitle(&catalog.App{Name: "cr0", Repo: "Szmelc-INC/CR0N0S", Title: "CR0N0S"}); got != "CR0N0S" {
+		t.Errorf("the title of the catalog comes first, got %q", got)
+	}
 }
 
 func TestIconLabel(t *testing.T) {
@@ -106,6 +109,11 @@ func TestPlan(t *testing.T) {
 	if len(create) != 1 || !create[0].Desktop {
 		t.Fatalf("a changed launcher is created again and keeps its desktop shortcut: %v", create)
 	}
+	withIcon := l
+	withIcon.Icon = "https://example.com/icon.png"
+	if create, _ = Plan([]Launcher{withIcon}, []Launcher{had}, nil); len(create) != 1 {
+		t.Fatalf("a new icon makes the launcher again")
+	}
 	broken := had
 	broken.Files = []string{filepath.Join(dir, "missing.desktop")}
 	if create, _ = Plan([]Launcher{l}, []Launcher{broken}, nil); len(create) != 1 {
@@ -122,13 +130,13 @@ func TestForApp(t *testing.T) {
 	for _, p := range []string{"agentic", "ctp", "claude-budget"} {
 		os.WriteFile(filepath.Join(BinDir(), exe(p)), []byte("#!/bin/sh\n"), 0o755)
 	}
-	a := &catalog.App{Name: "agentic-101", Repo: "Szmelc-INC/Agentic-101", Desc: "toolbox",
+	a := &catalog.App{Name: "agentic-101", Repo: "Szmelc-INC/Agentic-101", Desc: "toolbox", TUI: []string{"agentic"},
 		Build: &catalog.Build{Type: "go", Out: map[string]string{"agentic": ".", "ctp": ".", "claude-budget": ".", "gone": "."}}}
 	ls := ForApp(Status{App: a, Name: a.Name, Via: ViaCore})
 	var names []string
 	for _, l := range ls {
 		names = append(names, l.Name)
-		if !l.Hold || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
+		if l.Hold != (l.Program != "agentic") || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
 			t.Errorf("launcher %+v", l)
 		}
 	}
@@ -307,6 +315,43 @@ func TestLaunchersWindows(t *testing.T) {
 	}
 	if len(made[0].Files) != 3 { // icon, menu, desktop
 		t.Errorf("files %v", made[0].Files)
+	}
+}
+
+// A launcher made by an older version for a program that has an interface of
+// its own is renewed without the keep-open script.
+func TestHoldDropped(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux files")
+	}
+	home := linuxHome(t)
+	target := filepath.Join(home, "cr0")
+	os.WriteFile(target, nil, 0o755)
+	old := Launcher{App: "cr0", Program: "cr0", Name: "CR0", Target: target, Hold: true}
+	if _, err := CreateLaunchers([]Launcher{old}); err != nil {
+		t.Fatal(err)
+	}
+	wrap := filepath.Join(DataDir(), "launchers", "cr0")
+	if _, err := os.Stat(wrap); err != nil {
+		t.Fatal(err)
+	}
+	l := old
+	l.Name, l.Hold = "CR0N0S", false
+	have, _ := LoadLaunchers()
+	create, _ := Plan([]Launcher{l}, have, nil)
+	if _, err := CreateLaunchers(create); err != nil || len(create) != 1 {
+		t.Fatal(create, err)
+	}
+	if _, err := os.Stat(wrap); err == nil {
+		t.Error("the keep-open script stayed")
+	}
+	b, _ := os.ReadFile(filepath.Join(home, ".local", "share", "applications", "szmelc-cr0.desktop"))
+	if !strings.Contains(string(b), "Name=CR0N0S\n") || !strings.Contains(string(b), "Exec="+target+"\n") {
+		t.Errorf("entry:\n%s", b)
+	}
+	have, _ = LoadLaunchers()
+	if create, remove := Plan([]Launcher{l}, have, nil); len(create)+len(remove) != 0 {
+		t.Errorf("not in order after fix: %v %v", create, remove)
 	}
 }
 

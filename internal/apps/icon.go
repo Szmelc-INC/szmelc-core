@@ -13,8 +13,8 @@ import (
 	"unicode"
 )
 
-// Icons for launchers. Szmelc apps have no artwork of their own, so every app
-// gets the Szmelc look: the rounded square of the szmelc.com favicon with the
+// Icons for launchers. An app with artwork of its own names it in the catalog
+// (appicon.go). The rest get the Szmelc look: the rounded square of the szmelc.com favicon with the
 // app's initials, and Core itself gets the favicon's "S". Drawn here, so no
 // image tools are needed and the result is the same everywhere.
 

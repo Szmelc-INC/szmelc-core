@@ -20,9 +20,10 @@ import (
 // Start Menu folder "Szmelc" on Windows, the "Szmelc" menu and app search on
 // Linux, ~/Applications/Szmelc on macOS) and, if wanted, on the desktop, with
 // its proper name, an icon, its description and the user's home as working
-// directory. Szmelc programs are mostly command-line tools, so a launcher opens
-// a terminal and keeps it open after the program ends; otherwise a tool that
-// prints its usage would flash and vanish. Core itself opens the TUI.
+// directory. A launcher of a command-line tool opens a terminal and keeps it
+// open after the program ends; otherwise a tool that prints its usage would
+// flash and vanish. Programs the catalog lists under "tui" have an interface of
+// their own, so their terminal closes with them, and so does Core's.
 //
 // What was created is kept in launchers.json, so remove and fix touch only
 // files that szmelc made. Apps whose launchers were removed by hand are kept
@@ -37,11 +38,14 @@ type Launcher struct {
 	Program string   `json:"program"` // the command
 	Name    string   `json:"name"`    // shown in menus
 	Desc    string   `json:"desc,omitempty"`
-	URL     string   `json:"url,omitempty"` // project page
-	Target  string   `json:"target"`        // absolute path of the program
-	Hold    bool     `json:"hold"`          // keep the terminal open after the program ends
-	Desktop bool     `json:"desktop"`       // also a shortcut on the desktop
+	URL     string   `json:"url,omitempty"`  // project page
+	Icon    string   `json:"icon,omitempty"` // where the app's own icon came from; empty: drawn
+	Target  string   `json:"target"`         // absolute path of the program
+	Hold    bool     `json:"hold"`           // keep the terminal open after the program ends
+	Desktop bool     `json:"desktop"`        // also a shortcut on the desktop
 	Files   []string `json:"files,omitempty"`
+
+	art []byte // the icon downloaded from Icon
 }
 
 // Key identifies a launcher: one per program.
@@ -60,11 +64,14 @@ func (l *Launcher) Problem() string {
 	return ""
 }
 
-// AppTitle is how menus call an app: the repository's name when it only
+// AppTitle is how menus call an app: its title in the catalog, the repository's name when it only
 // spells the app's name differently (CommanDOS, BashArmor, Agentic-101),
 // otherwise the name with capitals (Termo, Szmelc Router; CDVD and LFN have no
 // vowels, so they are read as letters).
 func AppTitle(a *catalog.App) string {
+	if a.Title != "" {
+		return a.Title
+	}
 	base := path.Base(a.Repo)
 	flat := func(s string) string { return strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(s)) }
 	if a.Repo != "" && flat(base) == flat(a.Name) && base != strings.ToLower(base) {
@@ -112,7 +119,8 @@ func ForApp(s Status) []Launcher {
 		if len(progs) > 1 {
 			name += " · " + p
 		}
-		out = append(out, Launcher{App: a.Name, Program: p, Name: name, Desc: a.Desc, URL: a.URL(), Target: target, Hold: true})
+		out = append(out, Launcher{App: a.Name, Program: p, Name: name, Desc: a.Desc, URL: a.URL(), Icon: a.IconURL(),
+			Target: target, Hold: !slices.Contains(a.TUI, p)})
 	}
 	return out
 }
@@ -252,18 +260,9 @@ func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	made, err := writeLaunchers(runtime.GOOS, d, ls)
-	// Files of the same programs under an old name would stay behind.
-	for _, o := range old {
-		i := slices.IndexFunc(made, func(m Launcher) bool { return m.Key() == o.Key() })
-		if i < 0 {
-			continue
-		}
-		for _, f := range o.Files {
-			if !slices.Contains(made[i].Files, f) {
-				_ = os.RemoveAll(f)
-			}
-		}
+	made, err := writeLaunchers(runtime.GOOS, d, withIcons(ls))
+	for _, f := range leftovers(old, made) {
+		_ = os.RemoveAll(f)
 	}
 	if e := editManifest(func(m *manifest) {
 		m.Launchers = slices.DeleteFunc(m.Launchers, func(c Launcher) bool {
@@ -276,6 +275,24 @@ func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 	}
 	finishMenu(runtime.GOOS, d)
 	return made, err
+}
+
+// leftovers are the files that launchers made again had under an old name. The
+// comparison ignores case, because Windows and macOS do: there "CDVD.lnk" is
+// the file just written as "cDvD.lnk".
+func leftovers(old, made []Launcher) []string {
+	var out []string
+	for _, o := range old {
+		if !slices.ContainsFunc(made, func(m Launcher) bool { return m.Key() == o.Key() }) {
+			continue
+		}
+		for _, f := range o.Files {
+			if !slices.ContainsFunc(made, func(m Launcher) bool { return containsFold(m.Files, f) }) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
 }
 
 // RemoveLaunchers deletes the files of the launchers that match and forgets
@@ -338,7 +355,7 @@ func Plan(want, have []Launcher, skip []string) (create, remove []Launcher) {
 		}
 		h := have[i]
 		w.Desktop = w.Desktop || h.Desktop
-		if h.Name != w.Name || h.Desc != w.Desc || h.Target != w.Target || h.Hold != w.Hold || h.Desktop != w.Desktop || h.Problem() != "" {
+		if h.Name != w.Name || h.Desc != w.Desc || h.Icon != w.Icon || h.Target != w.Target || h.Hold != w.Hold || h.Desktop != w.Desktop || h.Problem() != "" {
 			create = append(create, w)
 		}
 	}

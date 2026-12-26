@@ -85,15 +85,16 @@ func entryID(l *Launcher) string {
 	if l.App == CoreName {
 		return "szmelc-core"
 	}
-	return "szmelc-" + l.Program
+	return "szmelc-" + fileName(l.Program)
 }
 
 // holdScript runs the program in the home directory, then leaves the user in
 // an interactive shell, so the output of a tool that ends at once stays.
 func holdScript(l *Launcher) []byte {
 	p := shQuote(l.Program)
+	name := strings.NewReplacer("\n", " ", "\r", " ").Replace(l.Name)
 	return []byte("#!/bin/sh\n" +
-		"# " + l.Name + ": made by szmelc launcher. Runs " + l.Program + " in your home directory,\n" +
+		"# " + name + ": made by szmelc launcher. Runs " + l.Program + " in your home directory,\n" +
 		"# then keeps the terminal open.\n" +
 		"cd || exit\n" +
 		shQuote(l.Target) + " \"$@\"\n" +
@@ -104,7 +105,7 @@ func holdScript(l *Launcher) []byte {
 // start is the program a launcher runs: the keep-open script or the program.
 func start(d dirs, l *Launcher) string {
 	if l.Hold {
-		return filepath.Join(d.Wrap, l.Program)
+		return filepath.Join(d.Wrap, fileName(l.Program))
 	}
 	return l.Target
 }

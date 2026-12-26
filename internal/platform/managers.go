@@ -161,29 +161,6 @@ func (i *Info) AsRoot(argv ...string) []string {
 	return append(strings.Fields(i.Elevate), argv...)
 }
 
-// PackageFor translates a tool name to this manager's package name.
-func (m *Manager) PackageFor(tool string) string {
-	if p, ok := pkgNames[m.Name][tool]; ok {
-		return p
-	}
-	return tool
-}
-
-var pkgNames = map[string]map[string]string{
-	"apt":    {"go": "golang-go", "cc": "gcc", "gpg": "gnupg"},
-	"dnf":    {"go": "golang", "cc": "gcc", "gpg": "gnupg2"},
-	"yum":    {"go": "golang", "cc": "gcc", "gpg": "gnupg2"},
-	"apk":    {"cc": "build-base", "gpg": "gnupg"},
-	"pacman": {"cc": "gcc", "gpg": "gnupg"},
-	"zypper": {"cc": "gcc", "gpg": "gpg2"},
-	"xbps":   {"cc": "gcc", "gpg": "gnupg"},
-	"emerge": {"go": "dev-lang/go", "git": "dev-vcs/git", "cc": "sys-devel/gcc", "gpg": "app-crypt/gnupg"},
-	"pkg":    {"go": golangPkg(), "cc": "clang", "gpg": "gnupg"},
-	"brew":   {"cc": "gcc", "gpg": "gnupg"},
-	"winget": {"go": "GoLang.Go", "git": "Git.Git"},
-	"nix":    {"go": "nixpkgs#go", "git": "nixpkgs#git", "cc": "nixpkgs#gcc", "gpg": "nixpkgs#gnupg"},
-}
-
 func golangPkg() string {
 	if IsTermux() {
 		return "golang"

@@ -91,7 +91,7 @@ func NewRoot(a *App) *cobra.Command {
 		cmds      []*cobra.Command
 	}{
 		{"find", "Find", []*cobra.Command{a.listCmd(), a.scanCmd(), a.infoCmd(), a.detectCmd()}},
-		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.repoCmd()}},
+		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.launcherCmd(), a.repoCmd()}},
 		{"system", "System", []*cobra.Command{a.fetchCmd(), a.toolsCmd(), a.daemonsCmd(), a.psCmd()}},
 		{"agent", "Agent", []*cobra.Command{a.agentCmd()}},
 		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.mcpCmd(), a.tuiCmd(), a.monitorCmd(), a.versionCmd()}},

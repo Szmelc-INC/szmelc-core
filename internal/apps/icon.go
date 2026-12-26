@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"math"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -31,6 +32,16 @@ var iconColors = [][2]color.RGBA{
 // IconPNG draws the icon of a launcher: label is the text it shows (see
 // iconLabel), seed picks the colours. An empty label is the Core logo.
 func IconPNG(label, seed string) []byte {
+	if label == "" {
+		return coreIcon()
+	}
+	return drawIcon(label, seed)
+}
+
+// coreIcon is drawn once: every launch of szmelc launcher needs it twice.
+var coreIcon = sync.OnceValue(func() []byte { return drawIcon("", "") })
+
+func drawIcon(label, seed string) []byte {
 	bg, fg := iconColors[0][0], iconColors[0][1]
 	if label != "" {
 		h := fnv.New32a()
@@ -39,9 +50,14 @@ func IconPNG(label, seed string) []byte {
 		bg, fg = c[0], c[1]
 	}
 	img := image.NewRGBA(image.Rect(0, 0, iconSize, iconSize))
-	const ss = 4 // samples per pixel side
+	const ss = 4                // samples per pixel side
+	const corner = iconSize / 8 // the radius: only corners and the logo need samples
 	for y := range iconSize {
 		for x := range iconSize {
+			if label != "" && (x >= corner && x < iconSize-corner || y >= corner && y < iconSize-corner) {
+				img.SetRGBA(x, y, bg)
+				continue
+			}
 			var inBox, inMark int
 			for sy := range ss {
 				for sx := range ss {

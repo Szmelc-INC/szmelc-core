@@ -28,6 +28,7 @@ type config struct {
 	LastView   string `json:"last-view,omitempty"`  // the view the TUI was closed in (start-view last)
 	Glyphs     string `json:"glyphs,omitempty"`     // unicode, ascii, nerd
 	Mouse      string `json:"mouse,omitempty"`      // on, off (TUI)
+	Launchers  string `json:"launchers,omitempty"`  // menu, desktop, off: launchers made by install
 	ui.Palette
 }
 
@@ -41,6 +42,7 @@ var choices = map[string][]string{
 	"last-view":  {"szmelc", "tools", "monitors", "os"},
 	"glyphs":     ui.GlyphNames(),
 	"mouse":      {"on", "off"},
+	"launchers":  {"menu", "desktop", "off"},
 	"truecolor":  {"auto", "on", "off"},
 	"background": {"on", "off"},
 }

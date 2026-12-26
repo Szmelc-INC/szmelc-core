@@ -25,7 +25,8 @@ import (
 // prints its usage would flash and vanish. Core itself opens the TUI.
 //
 // What was created is kept in launchers.json, so remove and fix touch only
-// files that szmelc made.
+// files that szmelc made. Apps whose launchers were removed by hand are kept
+// there too, so that fix does not bring them back.
 
 // CoreName is the app name of Szmelc Core's own launcher.
 const CoreName = "szmelc"
@@ -176,46 +177,60 @@ func Wanted(statuses []Status, core string) []Launcher {
 
 func manifestPath() string { return filepath.Join(DataDir(), "launchers.json") }
 
-// LoadLaunchers lists the launchers szmelc created.
-func LoadLaunchers() ([]Launcher, error) {
-	b, err := os.ReadFile(manifestPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var m struct {
-		Launchers []Launcher `json:"launchers"`
-	}
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("%s: %w", manifestPath(), err)
-	}
-	return m.Launchers, nil
+type manifest struct {
+	Launchers []Launcher `json:"launchers"`
+	Skip      []string   `json:"skip,omitempty"` // apps whose launchers were removed by hand
 }
 
-// editManifest changes the list of launchers under the lock.
-func editManifest(f func([]Launcher) []Launcher) error {
+func loadManifest() (manifest, error) {
+	var m manifest
+	b, err := os.ReadFile(manifestPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil {
+		return m, fmt.Errorf("%s: %w", manifestPath(), err)
+	}
+	return m, nil
+}
+
+// LoadLaunchers lists the launchers szmelc created.
+func LoadLaunchers() ([]Launcher, error) {
+	m, err := loadManifest()
+	return m.Launchers, err
+}
+
+// Skipped lists the apps whose launchers were removed by hand.
+func Skipped() []string {
+	m, _ := loadManifest()
+	return m.Skip
+}
+
+// editManifest changes the manifest under the lock.
+func editManifest(f func(*manifest)) error {
 	unlock, err := lock(manifestPath())
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	ls, err := LoadLaunchers()
+	m, err := loadManifest()
 	if err != nil {
 		return err
 	}
-	ls = f(ls)
-	if len(ls) == 0 {
+	f(&m)
+	if len(m.Launchers) == 0 && len(m.Skip) == 0 {
 		if err := os.Remove(manifestPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	slices.SortFunc(ls, func(a, b Launcher) int { return strings.Compare(a.Key(), b.Key()) })
-	b, err := json.MarshalIndent(struct {
-		Launchers []Launcher `json:"launchers"`
-	}{ls}, "", "  ")
+	slices.SortFunc(m.Launchers, func(a, b Launcher) int { return strings.Compare(a.Key(), b.Key()) })
+	slices.Sort(m.Skip)
+	m.Skip = slices.Compact(m.Skip)
+	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -223,7 +238,8 @@ func editManifest(f func([]Launcher) []Launcher) error {
 }
 
 // CreateLaunchers writes the files of the launchers, replacing older ones of
-// the same programs, and remembers them. It returns the created launchers.
+// the same programs, and remembers them; their apps are no longer skipped. It
+// returns the created launchers.
 func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 	if len(ls) == 0 {
 		return nil, nil
@@ -259,11 +275,12 @@ func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 			}
 		}
 	}
-	if e := editManifest(func(cur []Launcher) []Launcher {
-		cur = slices.DeleteFunc(cur, func(c Launcher) bool {
-			return slices.ContainsFunc(made, func(m Launcher) bool { return m.Key() == c.Key() })
+	if e := editManifest(func(m *manifest) {
+		m.Launchers = slices.DeleteFunc(m.Launchers, func(c Launcher) bool {
+			return slices.ContainsFunc(made, func(l Launcher) bool { return l.Key() == c.Key() })
 		})
-		return append(cur, made...)
+		m.Launchers = append(m.Launchers, made...)
+		m.Skip = slices.DeleteFunc(m.Skip, func(app string) bool { return slices.ContainsFunc(made, OfApps(app)) })
 	}); e != nil {
 		err = errors.Join(err, e)
 	}
@@ -272,8 +289,9 @@ func CreateLaunchers(ls []Launcher) ([]Launcher, error) {
 }
 
 // RemoveLaunchers deletes the files of the launchers that match and forgets
-// them. It returns the removed launchers.
-func RemoveLaunchers(match func(Launcher) bool) ([]Launcher, error) {
+// them; skip remembers their apps as removed by hand. It returns the removed
+// launchers.
+func RemoveLaunchers(match func(Launcher) bool, skip bool) ([]Launcher, error) {
 	ls, err := LoadLaunchers()
 	if err != nil {
 		return nil, err
@@ -294,10 +312,15 @@ func RemoveLaunchers(match func(Launcher) bool) ([]Launcher, error) {
 	if len(gone) == 0 {
 		return nil, errs
 	}
-	if err := editManifest(func(cur []Launcher) []Launcher {
-		return slices.DeleteFunc(cur, func(c Launcher) bool {
+	if err := editManifest(func(m *manifest) {
+		m.Launchers = slices.DeleteFunc(m.Launchers, func(c Launcher) bool {
 			return slices.ContainsFunc(gone, func(g Launcher) bool { return g.Key() == c.Key() })
 		})
+		if skip {
+			for _, g := range gone {
+				m.Skip = append(m.Skip, g.App)
+			}
+		}
 	}); err != nil {
 		errs = errors.Join(errs, err)
 	}
@@ -313,9 +336,10 @@ func OfApps(names ...string) func(Launcher) bool {
 }
 
 // Plan compares the wanted launchers with the created ones: which to create
-// (new, changed or broken) and which to remove (their app is gone). A launcher
-// that had a desktop shortcut keeps it.
-func Plan(want, have []Launcher) (create, remove []Launcher) {
+// (new, changed or broken) and which to remove (their app is gone). Skipped
+// apps get none; a launcher that had a desktop shortcut keeps it.
+func Plan(want, have []Launcher, skip []string) (create, remove []Launcher) {
+	want = slices.DeleteFunc(slices.Clone(want), OfApps(skip...))
 	for _, w := range want {
 		i := slices.IndexFunc(have, func(h Launcher) bool { return h.Key() == w.Key() })
 		if i < 0 {

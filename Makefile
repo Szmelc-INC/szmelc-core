@@ -13,7 +13,7 @@ check: docs completions ## everything that has to pass before a merge
 	GOOS=windows go vet ./...
 	GOOS=darwin go vet ./...
 	sh -n docs/get && sh -n internal/cli/extras.sh
-	@if command -v pwsh >/dev/null; then pwsh -NoProfile -File scripts/pscheck.ps1 docs/get.ps1 internal/cli/extras.ps1; else echo 'note: no pwsh, PowerShell files not parsed'; fi
+	@if command -v pwsh >/dev/null; then pwsh -NoProfile -File scripts/pscheck.ps1 docs/get.ps1 internal/cli/extras.ps1 internal/apps/shortcuts.ps1; else echo 'note: no pwsh, PowerShell files not parsed'; fi
 
 docs: ## publish the catalog next to the bootstrap scripts
 	cp -f internal/catalog/catalog.json docs/catalog.json

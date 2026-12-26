@@ -43,8 +43,9 @@ func (a *App) installCmd() *cobra.Command {
 			}
 			p := a.platform()
 			var steps []step
-			var pkgs, native []string
-			tools := []string{}
+			var pkgs, native, need []string
+			users := map[string][]string{} // missing program -> apps that need it
+			build := map[string]bool{}     // programs a build here needs
 			hint := false
 			for _, n := range args {
 				app := c.Find(n)
@@ -57,7 +58,7 @@ func (a *App) installCmd() *cobra.Command {
 				}
 				arch := p.PrimaryMgr == "pacman" && app.Pkg != nil
 				if arch && !source && p.HasRepo("saur") {
-					pkgs = append(pkgs, "saur/"+app.Pkg.Name)
+					pkgs = append(pkgs, "saur/"+app.Pkg.Name) // pacman brings its dependencies itself
 					continue
 				}
 				if why := apps.CanBuild(app); why != "" {
@@ -72,31 +73,34 @@ func (a *App) installCmd() *cobra.Command {
 				if apps.NeedsRelease(app) && a.release(app) == nil {
 					return fmt.Errorf("%s has no release for %s/%s yet", app.Name, runtime.GOOS, runtime.GOARCH)
 				}
-				if a.release(app) == nil { // ready programs need no build tools
+				built := a.release(app) == nil // ready programs need no build tools
+				if built {
 					for _, t := range apps.BuildTools(app) {
-						if !platform.Has(t) && !slices.Contains(tools, t) {
-							tools = append(tools, t)
-						}
+						build[t] = true
 					}
+				}
+				for _, t := range apps.Requires(app, built) {
+					if apps.HasTool(t) {
+						continue
+					}
+					if !slices.Contains(need, t) {
+						need = append(need, t)
+					}
+					users[t] = append(users[t], app.Name)
 				}
 				steps = append(steps, a.buildStep(st, app))
-				for _, need := range app.Needs {
-					if !platform.Has(need) {
-						fmt.Fprintf(a.Err, "note: %s also uses %q, which is not installed\n", app.Name, need)
-					}
-				}
 			}
 			if hint {
 				fmt.Fprintln(a.Err, "note: SAUR has this as a ready, signed package: szmelc repo add saur")
 			}
-			var pre []step
+			pre, err := a.depSteps(p, need, users, build, apps.HasTool)
+			if err != nil {
+				return err
+			}
 			m := p.Primary()
-			if len(tools)+len(native) > 0 {
+			if len(native) > 0 {
 				if m == nil {
 					return errors.New("no package manager found on this system")
-				}
-				for _, t := range tools {
-					native = append(native, m.PackageFor(t))
 				}
 				argv := p.Command(m, platform.Install, a.Yes, native...)
 				if argv == nil {
@@ -124,6 +128,79 @@ func tilde(p string) string {
 		return "~" + p[len(h):]
 	}
 	return p
+}
+
+// depHints say where to get a program by hand when this system has no way.
+var depHints = map[string]string{
+	"git": "https://git-scm.com/downloads", "bash": "https://git-scm.com/downloads", "go": "https://go.dev/dl",
+	"node": "https://nodejs.org", "pnpm": "https://pnpm.io/installation", "ffmpeg": "https://ffmpeg.org/download.html",
+}
+
+// depSteps shows the programs the apps miss and how this system gets them,
+// and returns the steps that install them and then check each one. A missing
+// build tool with no way to get it is an error: the build would fail anyway; a
+// missing run-time program is only shown.
+func (a *App) depSteps(p *platform.Info, need []string, users map[string][]string, build map[string]bool, has func(string) bool) ([]step, error) {
+	if len(need) == 0 {
+		return nil, nil
+	}
+	plan := p.PlanDeps(need, has)
+	a.title("Missing dependencies")
+	for _, t := range need {
+		via, ok := plan.Via[t]
+		if !ok {
+			via = ui.Danger.Render("no way to install it here")
+			if h := depHints[t]; h != "" {
+				via += ui.Muted.Render(", get it from " + h)
+			}
+		}
+		a.say("%s %-8s %s %s", ui.Danger.Render("✗"), t, via, ui.Muted.Render("("+strings.Join(users[t], ", ")+")"))
+	}
+	var hard []string
+	for _, t := range plan.Unknown {
+		if build[t] {
+			hard = append(hard, t)
+		}
+	}
+	if len(hard) > 0 {
+		return nil, fmt.Errorf("building needs %s, which this system has no way to install: install it by hand, then run again", strings.Join(hard, ", "))
+	}
+	var steps []step
+	var got []string
+	for _, s := range plan.Steps {
+		steps = append(steps, step{argv: s.Argv, soft: true})
+		got = append(got, s.Tools...)
+	}
+	if len(got) > 0 {
+		steps = append(steps, a.checkStep(got, has))
+	}
+	return steps, nil
+}
+
+// checkStep looks for each installed program, with PATH refreshed first:
+// installers change the saved PATH, not the one of this process.
+func (a *App) checkStep(tools []string, has func(string) bool) step {
+	return step{
+		text: "check " + strings.Join(tools, ", "),
+		run: func() error {
+			added := apps.RefreshPath(tools...)
+			var missing []string
+			for _, t := range tools {
+				if has(t) {
+					a.ok("%s", t)
+				} else {
+					missing = append(missing, t)
+				}
+			}
+			if len(added) > 0 {
+				a.say("%s", ui.Muted.Render("added to PATH: "+strings.Join(added, ", ")))
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("still missing after installing: %s (open a new terminal and run again, or install by hand)", strings.Join(missing, ", "))
+			}
+			return nil
+		},
+	}
 }
 
 // release is the release Core will install the app from instead of building

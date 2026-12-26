@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -42,24 +43,27 @@ func toolDirs() []string {
 	return out
 }
 
-// FixToolPath finds the tools Core needs that are installed but not in PATH,
-// adds their directory to this process's PATH, and saves it: in the machine
-// PATH when running as Administrator, else in the user's. It returns the
-// directories added.
-func FixToolPath() []string {
+// FixToolPath finds the tools Core needs, and any extra ones, that are
+// installed but not in PATH, adds their directory to this process's PATH, and
+// saves it: in the machine PATH when running as Administrator, else in the
+// user's. It returns the directories added.
+func FixToolPath(extra ...string) []string {
 	var added []string
-	for _, t := range neededTools {
+	for _, t := range append(slices.Clone(neededTools), extra...) {
 		if _, err := exec.LookPath(t); err == nil {
 			continue
 		}
 		dir := ""
+	find:
 		for _, d := range toolDirs() {
 			if d == "" || !filepath.IsAbs(d) {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(d, t+".exe")); err == nil {
-				dir = d
-				break
+			for _, ext := range []string{".exe", ".cmd"} {
+				if _, err := os.Stat(filepath.Join(d, t+ext)); err == nil {
+					dir = d
+					break find
+				}
 			}
 		}
 		if dir == "" {
@@ -75,4 +79,35 @@ func FixToolPath() []string {
 		added = append(added, dir)
 	}
 	return added
+}
+
+// RefreshPath brings this process's PATH up to date after installers ran: it
+// adds the directories they saved in the machine and the user PATH, then finds
+// tools installed outside PATH (FixToolPath). It returns the directories added.
+func RefreshPath(tools ...string) []string {
+	var added []string
+	for _, saved := range []struct {
+		root registry.Key
+		key  string
+	}{{registry.LOCAL_MACHINE, machineEnvKey}, {registry.CURRENT_USER, envKey}} {
+		k, err := registry.OpenKey(saved.root, saved.key, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetStringValue("Path")
+		k.Close()
+		if err != nil {
+			continue
+		}
+		for _, d := range strings.Split(v, ";") {
+			if d = strings.TrimSpace(expandEnv(d)); d == "" {
+				continue
+			}
+			if p, add := pathWith(os.Getenv("PATH"), d, expandEnv); add {
+				os.Setenv("PATH", p)
+				added = append(added, d)
+			}
+		}
+	}
+	return append(added, FixToolPath(tools...)...)
 }

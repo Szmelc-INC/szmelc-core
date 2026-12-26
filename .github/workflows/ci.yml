@@ -20,4 +20,4 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./internal/apps/ -run "Shortcuts|Launchers|Icon|ExecArg|Plan|AppTitle|ForApp"
-      - run: pwsh -NoProfile -File scripts/pscheck.ps1 docs/get.ps1 internal/cli/extras.ps1 internal/apps/shortcuts.ps1
+      - run: pwsh -NoProfile -File scripts/pscheck.ps1 docs/get.ps1 internal/cli/extras.ps1

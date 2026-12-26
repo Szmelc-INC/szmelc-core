@@ -2,8 +2,6 @@ package apps
 
 import (
 	"bytes"
-	"encoding/base64"
-	"encoding/json"
 	"image/png"
 	"os"
 	"os/exec"
@@ -11,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"unicode/utf16"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/catalog"
 )
@@ -298,7 +295,7 @@ func TestLaunchersWindows(t *testing.T) {
 	ps := `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
 	want := shortcut{Path: filepath.Join(d.Menu, "Termo (Szmelc).lnk"), Target: ps,
 		Args: `-NoLogo -NoExit -Command "& 'C:\Users\Ser''nik\bin\termo.exe'"`, Dir: `C:\Users\Sernik`,
-		Icon: filepath.Join(d.Icons, "szmelc-termo.ico") + ",0", Desc: "GIFs"}
+		Icon: filepath.Join(d.Icons, "szmelc-termo.ico"), Desc: "GIFs"}
 	if got[0] != want {
 		t.Errorf("shortcut\n got %+v\nwant %+v", got[0], want)
 	}
@@ -310,19 +307,6 @@ func TestLaunchersWindows(t *testing.T) {
 	}
 	if len(made[0].Files) != 3 { // icon, menu, desktop
 		t.Errorf("files %v", made[0].Files)
-	}
-	// The script gets the list as data, through JSON.
-	b, _ := json.Marshal(map[string][]shortcut{"links": got})
-	if !strings.Contains(string(b), `"links":[{"path":`) {
-		t.Errorf("json %s", b)
-	}
-	raw, _ := base64.StdEncoding.DecodeString(encodePS("a'ż"))
-	u := make([]uint16, len(raw)/2)
-	for i := range u {
-		u[i] = uint16(raw[2*i]) | uint16(raw[2*i+1])<<8
-	}
-	if string(utf16.Decode(u)) != "a'ż" {
-		t.Errorf("encodePS round trip")
 	}
 }
 

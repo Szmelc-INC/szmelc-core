@@ -3,10 +3,6 @@ package apps
 import (
 	"bufio"
 	"context"
-	_ "embed"
-	"encoding/base64"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode/utf16"
 )
 
 // The files of launchers on each system. writeLaunchers takes the system as
@@ -358,13 +353,13 @@ func infoPlist(l *Launcher) []byte {
 `)
 }
 
-// shortcut is one Windows .lnk for shortcuts.ps1.
+// shortcut is one Windows .lnk (runShortcuts).
 type shortcut struct {
 	Path   string `json:"path"`
 	Target string `json:"target"`
 	Args   string `json:"args"`
 	Dir    string `json:"dir"`
-	Icon   string `json:"icon"`
+	Icon   string `json:"icon"` // .ico file, first icon
 	Desc   string `json:"desc"`
 }
 
@@ -394,7 +389,7 @@ func shortcuts(d dirs, l *Launcher, icon string) []shortcut {
 	if r := []rune(desc); len(r) > 250 {
 		desc = string(r[:250])
 	}
-	s := shortcut{Target: l.Target, Dir: d.Home, Icon: icon + ",0", Desc: desc}
+	s := shortcut{Target: l.Target, Dir: d.Home, Icon: icon, Desc: desc}
 	if l.Hold {
 		s.Target, s.Args = powerShell(), `-NoLogo -NoExit -Command "& `+psQuote(l.Target)+`"`
 	}
@@ -405,45 +400,6 @@ func shortcuts(d dirs, l *Launcher, icon string) []shortcut {
 		out = append(out, s)
 	}
 	return out
-}
-
-//go:embed shortcuts.ps1
-var shortcutsScript string
-
-// runShortcuts creates .lnk files with one PowerShell, which starts slowly.
-var runShortcuts = func(list []shortcut) error {
-	b, err := json.Marshal(map[string][]shortcut{"links": list})
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp("", "szmelc-shortcuts-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	c := exec.Command(powerShell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(shortcutsScript))
-	c.Env = append(os.Environ(), "SZMELC_SHORTCUTS="+f.Name())
-	if out, err := c.CombinedOutput(); err != nil {
-		return fmt.Errorf("creating shortcuts: %w: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-// encodePS is a script for powershell -EncodedCommand: UTF-16LE in base64.
-func encodePS(script string) string {
-	u := utf16.Encode([]rune(script))
-	b := make([]byte, 2*len(u))
-	for i, c := range u {
-		binary.LittleEndian.PutUint16(b[2*i:], c)
-	}
-	return base64.StdEncoding.EncodeToString(b)
 }
 
 func writeWindows(d dirs, ls []Launcher) ([]Launcher, error) {

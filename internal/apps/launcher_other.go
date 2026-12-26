@@ -3,10 +3,14 @@
 package apps
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 )
+
+// runShortcuts writes .lnk files, which only Windows can.
+var runShortcuts = func([]shortcut) error { return errors.New("Windows shortcuts can only be made on Windows") }
 
 func launchDirs() (dirs, error) {
 	h, err := os.UserHomeDir()

@@ -27,7 +27,7 @@ func TestHelpIsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"Find", "Manage", "Setup", "install", "uninstall", "update", "toggle", "repo", "detect", "--json", "--dry-run"} {
+	for _, w := range []string{"Find", "Manage", "System", "Agent", "Setup", "install", "uninstall", "update", "toggle", "repo", "detect", "agent", "mcp", "--json", "--dry-run"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("help lacks %q", w)
 		}

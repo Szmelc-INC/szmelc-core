@@ -93,7 +93,8 @@ func NewRoot(a *App) *cobra.Command {
 		{"find", "Find", []*cobra.Command{a.listCmd(), a.scanCmd(), a.infoCmd(), a.detectCmd()}},
 		{"manage", "Manage", []*cobra.Command{a.installCmd(), a.updateCmd(), a.uninstallCmd(), a.switchCmd("on"), a.switchCmd("off"), a.switchCmd("toggle"), a.repoCmd()}},
 		{"system", "System", []*cobra.Command{a.fetchCmd(), a.toolsCmd(), a.daemonsCmd(), a.psCmd()}},
-		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.tuiCmd(), a.monitorCmd(), a.versionCmd()}},
+		{"agent", "Agent", []*cobra.Command{a.agentCmd()}},
+		{"setup", "Setup", []*cobra.Command{a.shellCmd(), a.configCmd(), a.mcpCmd(), a.tuiCmd(), a.monitorCmd(), a.versionCmd()}},
 	}
 	for _, g := range groups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
@@ -126,6 +127,12 @@ func Main(ctx context.Context, tui func(*App) error) int {
 	}
 	if err == nil {
 		return 0
+	}
+	// A pass-through verb (szmelc agent …) reports itself: the child's own
+	// output is the whole report, so its exit code passes on quietly.
+	var quiet quietExit
+	if errors.As(err, &quiet) {
+		return quiet.code
 	}
 	var ee *exec.ExitError
 	fmt.Fprintln(a.Err, ui.Danger.Render("szmelc:"), err)

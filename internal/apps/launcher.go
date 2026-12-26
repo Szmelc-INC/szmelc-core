@@ -159,6 +159,12 @@ func CorePath() string {
 			return abs
 		}
 	}
+	// Installed, but its directory is not in PATH (yet).
+	for _, d := range []string{BinDir(), SystemBin()} {
+		if p := filepath.Join(d, exe(CoreName)); IsCore(p) {
+			return p
+		}
+	}
 	return ""
 }
 

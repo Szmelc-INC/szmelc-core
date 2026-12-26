@@ -167,7 +167,7 @@ func newWizard(d *cli.WizardData) *wizard {
 		desc: "menu: an app menu entry for each app; desktop: also a desktop icon; off: none"})
 	w.pages = append(w.pages, wizPage{title: "Options", intro: "How szmelc sets itself up.", items: opts})
 	w.pages = append(w.pages, wizPage{title: "Summary"})
-	w.focus(0)
+	w.focus()
 	return w
 }
 
@@ -209,36 +209,18 @@ func (w *wizard) choice() cli.WizardChoice {
 
 func (w *wizard) items() []wizItem { return w.pages[w.page].items }
 
-// focus puts the cursor on the first selectable item from i in direction d.
-func (w *wizard) focus(d int) {
-	its := w.items()
-	if d == 0 {
-		w.cur, d = 0, 1
-	}
-	for i := w.cur; i >= 0 && i < len(its); i += d {
-		if its[i].selectable() {
-			w.cur = i
-			return
-		}
-	}
-	if d == 1 && (w.cur >= len(its) || !its[w.cur].selectable()) { // nothing below: stay on the last selectable
-		for i := len(its) - 1; i >= 0; i-- {
-			if its[i].selectable() {
-				w.cur = i
-				return
-			}
-		}
-		w.cur = 0
-	}
+// focus puts the cursor on the first item to pick, or the first one.
+func (w *wizard) focus() {
+	w.cur = max(0, slices.IndexFunc(w.items(), wizItem.selectable))
 }
 
+// move goes d items on. It stops at items that only inform too, so that a
+// long page scrolls; a page without items scrolls by lines.
 func (w *wizard) move(d int) {
-	its := w.items()
-	for i := w.cur + d; i >= 0 && i < len(its); i += d {
-		if its[i].selectable() {
-			w.cur = i
-			return
-		}
+	if n := len(w.items()); n > 0 {
+		w.cur = min(max(0, w.cur+d), n-1)
+	} else {
+		w.top = max(0, w.top+d) // View knows the end
 	}
 }
 
@@ -247,7 +229,7 @@ func (w *wizard) go2(page int) {
 		return
 	}
 	w.page, w.top = page, 0
-	w.focus(0)
+	w.focus()
 }
 
 func (w *wizard) toggle() {
@@ -306,8 +288,76 @@ func (w *wizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return w, nil
 }
 
+// lines renders the current page, wrapped to the window, and says which of
+// them show the item under the cursor.
+func (w *wizard) lines() (lines []string, from, to int) {
+	width := max(20, w.w-1)
+	add := func(indent int, first, rest string) { // rest wraps, indented below itself
+		for i, l := range strings.Split(ansi.Wrap(rest, max(10, width-indent), ""), "\n") {
+			if i > 0 {
+				first = strings.Repeat(" ", indent)
+			}
+			lines = append(lines, first+l)
+		}
+	}
+	p := w.pages[w.page]
+	if p.title == "Summary" {
+		cmds := cli.WizardCommands(w.choice())
+		if len(cmds) == 0 {
+			add(2, "  ", "Nothing picked: ENTER closes the wizard without changes.")
+			return lines, -1, -1
+		}
+		add(2, "  ", "ENTER runs these, one after another, in this terminal:")
+		lines = append(lines, "")
+		for _, c := range cmds {
+			add(6, "    "+ui.Silver.Render("$")+" ", "szmelc "+strings.Join(c, " "))
+		}
+		lines = append(lines, "")
+		add(2, "  ", ui.Muted.Render("Steps that need root or Administrator ask for it themselves."))
+		return lines, -1, -1
+	}
+	add(2, "  ", p.intro)
+	lines = append(lines, "")
+	lw := 0
+	for _, it := range p.items {
+		lw = max(lw, lipgloss.Width(it.label)+4)
+	}
+	lw = min(lw, 28, width/2)
+	for i, it := range p.items {
+		box := "    "
+		switch it.kind {
+		case wToggle:
+			box = "[ ] "
+			if it.on {
+				box = "[" + ui.Accent.Render("x") + "] "
+			}
+		case wChoice:
+			box = "<>  "
+		}
+		head := box + it.label
+		if it.kind == wChoice {
+			head += ": " + ui.Accent.Render(it.val)
+		}
+		head += strings.Repeat(" ", max(0, lw-lipgloss.Width(head))) + " "
+		pre := "  "
+		if i == w.cur {
+			pre, from = ui.Accent.Render(pad(ui.G.Pointer, 2)), len(lines)
+		}
+		if indent := 2 + lipgloss.Width(head); indent <= width*2/3 {
+			add(indent, pre+head, it.desc)
+		} else { // no room beside the label
+			lines = append(lines, ansi.Truncate(pre+head, width, "…"))
+			add(6, "      ", it.desc)
+		}
+		if i == w.cur {
+			to = len(lines) - 1
+		}
+	}
+	return lines, from, to
+}
+
 func (w *wizard) View() string {
-	var b strings.Builder
+	width := max(20, w.w-1)
 	var crumbs []string
 	for i, p := range w.pages {
 		t := fmt.Sprintf("%d %s", i+1, p.title)
@@ -318,83 +368,45 @@ func (w *wizard) View() string {
 		}
 		crumbs = append(crumbs, t)
 	}
-	b.WriteString("\n " + ui.Title.Render("Szmelc setup") + "  " + strings.Join(crumbs, ui.Muted.Render(" › ")) + "\n\n")
-	p := w.pages[w.page]
-	var lines []string
-	cursor := -1
-	if p.title == "Summary" {
-		cmds := cli.WizardCommands(w.choice())
-		if len(cmds) == 0 {
-			lines = append(lines, "  Nothing picked: ENTER closes the wizard without changes.")
-		} else {
-			lines = append(lines, "  ENTER runs these, one after another, in this terminal:", "")
-			for _, c := range cmds {
-				lines = append(lines, "    "+ui.Silver.Render("$")+" szmelc "+strings.Join(c, " "))
-			}
-			lines = append(lines, "", ui.Muted.Render("  Steps that need root or Administrator ask for it themselves."))
-		}
+	head := " " + ui.Title.Render("Szmelc setup") + "  "
+	if all := head + strings.Join(crumbs, ui.Muted.Render(" › ")); lipgloss.Width(all) <= width {
+		head = all
 	} else {
-		if p.intro != "" {
-			lines = append(lines, "  "+p.intro, "")
-		}
-		lw := 0
-		for _, it := range p.items {
-			lw = max(lw, lipgloss.Width(it.label)+4)
-		}
-		lw = min(lw, 28)
-		head := len(lines)
-		for i, it := range p.items {
-			box := "    "
-			switch it.kind {
-			case wToggle:
-				box = "[ ] "
-				if it.on {
-					box = "[" + ui.Accent.Render("x") + "] "
-				}
-			case wChoice:
-				box = "‹›  "
-			}
-			label := it.label
-			if it.kind == wChoice {
-				label += ": " + ui.Accent.Render(it.val)
-			}
-			pad := lw - lipgloss.Width(box+it.label)
-			if it.kind == wChoice {
-				pad -= lipgloss.Width(": " + it.val)
-			}
-			line := box + label + strings.Repeat(" ", max(1, pad)) + " " + it.desc
-			pre := "  "
-			if i == w.cur && it.selectable() {
-				pre, cursor = ui.Accent.Render("› "), head+i
-			}
-			lines = append(lines, pre+line)
-		}
+		head += crumbs[w.page] + ui.Muted.Render(fmt.Sprintf(" of %d", len(w.pages)))
 	}
-	// Scroll so the cursor stays in view.
-	room := max(3, w.h-7)
-	if cursor >= 0 {
-		if cursor < w.top {
-			w.top = cursor
+
+	// Scroll so that the item under the cursor stays in view, its first line
+	// above all; the first item brings the intro back.
+	lines, from, to := w.lines()
+	room := max(1, w.h-6)
+	if len(w.items()) > 0 {
+		if w.cur == 0 {
+			from = 0
 		}
-		if cursor >= w.top+room {
-			w.top = cursor - room + 1
-		}
+		w.top = min(max(w.top, to-room+1), from)
 	}
 	w.top = min(w.top, max(0, len(lines)-room))
 	end := min(len(lines), w.top+room)
+
+	var b strings.Builder
+	b.WriteString("\n" + ansi.Truncate(head, width, "…") + "\n\n")
 	for _, l := range lines[w.top:end] {
-		b.WriteString(ansi.Truncate(l, max(10, w.w-1), "…") + "\n")
+		b.WriteString(ansi.Truncate(l, width, "…") + "\n")
 	}
-	for i := end - w.top; i < room; i++ {
-		b.WriteString("\n")
+	b.WriteString(strings.Repeat("\n", room-(end-w.top)))
+	more := ""
+	if n := len(lines) - end; n > 0 {
+		more = fmt.Sprintf(" ↓ %d more lines", n)
+	} else if w.top > 0 {
+		more = fmt.Sprintf(" ↑ %d more lines", w.top)
 	}
 	keys := "←/→ page · ↑/↓ move · space pick · enter next · q quit"
-	if p.title == "Apps" {
+	switch {
+	case w.page == len(w.pages)-1:
+		keys = "enter run · ← back · ↑/↓ scroll · q quit without changes"
+	case w.pages[w.page].title == "Apps":
 		keys = "←/→ page · ↑/↓ move · space pick · a all/none · enter next · q quit"
 	}
-	if w.page == len(w.pages)-1 {
-		keys = "enter run · ← back · q quit without changes"
-	}
-	b.WriteString("\n " + ui.Muted.Render(keys))
+	b.WriteString(ui.Muted.Render(more) + "\n " + ansi.Truncate(ui.Muted.Render(keys), width-1, "…"))
 	return b.String()
 }

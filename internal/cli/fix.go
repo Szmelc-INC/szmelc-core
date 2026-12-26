@@ -237,7 +237,15 @@ func (a *App) appFinding(st *apps.State, s apps.Status, deps *needs) Finding {
 		if miss := apps.MissingFiles(s.Package); len(miss) > 0 {
 			f.OK, f.Detail = false, fmt.Sprintf("package %s lacks %d files, e.g. %s", s.Package, len(miss), miss[0])
 			f.Fix = "reinstall the package " + s.Package
-			f.steps = []step{{argv: pacmanReinstall(a.platform(), []string{s.Package}, a.Yes)}}
+			f.steps = []step{ // soft: a refused password must not stop the other repairs
+				{argv: pacmanReinstall(a.platform(), []string{s.Package}, a.Yes), soft: true},
+				{text: "check the package " + s.Package, run: func() error {
+					if miss := apps.MissingFiles(s.Package); len(miss) > 0 {
+						return fmt.Errorf("package %s still lacks %d files", s.Package, len(miss))
+					}
+					return nil
+				}},
+			}
 		}
 	default:
 		f.Detail = s.Via + ", installed by other means at " + s.Path
@@ -352,9 +360,9 @@ func filesFindings(st *apps.State) []Finding {
 	return out
 }
 
-// FixSteps turns findings into the plan szmelc fix runs: missing programs
+// fixSteps turns findings into the plan szmelc fix runs: missing programs
 // first, then the rest in order.
-func (a *App) fixSteps(names []string, fs []Finding) ([]step, error) {
+func (a *App) fixSteps(names []string, fs []Finding) []step {
 	n := newNeeds()
 	var steps []step
 	rebuilt, sync := false, false
@@ -375,7 +383,10 @@ func (a *App) fixSteps(names []string, fs []Finding) ([]step, error) {
 		steps = append(steps, a.launcherSync(names, "check the launchers again"))
 	}
 	pre, err := a.depSteps(a.platform(), n.list, n.users, n.build, apps.HasTool)
-	return append(pre, steps...), err
+	if err != nil { // the other repairs do not need the program; the exit code still tells
+		steps = append(steps, step{text: "report what has to be installed by hand", run: func() error { return err }})
+	}
+	return append(pre, steps...)
 }
 
 // Fix checks and repairs, as szmelc fix does; the wizard calls it too.
@@ -388,10 +399,7 @@ func (a *App) Fix(names []string) error {
 		return a.printJSON(fs)
 	}
 	a.showFindings(fs)
-	steps, err := a.fixSteps(names, fs)
-	if err != nil {
-		return err
-	}
+	steps := a.fixSteps(names, fs)
 	if len(steps) == 0 {
 		if slices.ContainsFunc(fs, func(f Finding) bool { return !f.OK }) {
 			return errors.New("the rest needs you: see the hints above")

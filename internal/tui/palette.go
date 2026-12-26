@@ -43,6 +43,8 @@ func newPalette(m *model) *paletteView {
 		command{"update dry-run", "show what an update would do", run("update", "--dry-run")},
 		command{"refresh", "download the lists again (szmelc scan --refresh)", run("scan", "--refresh")},
 		command{"detect", "system, package managers, repositories, tools", run("detect")},
+		command{"fix", "check and repair dependencies, PATH, commands, launchers", run("fix")},
+		command{"wizard", "set up this system step by step", run("wizard")},
 		command{"repo add saur", "set up the SAUR repository", run("repo", "add", "saur")},
 		command{"repo list", "repositories Szmelc knows", run("repo", "list")},
 		command{"config", "all settings (szmelc config)", run("config")},

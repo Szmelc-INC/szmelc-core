@@ -2,6 +2,7 @@ package apps
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,15 +155,21 @@ func RemoveLeftover(d string) error {
 }
 
 // MissingFiles lists files of an Arch package that are gone from the disk.
+// pacman also names files this user may not look at; those do not count.
 func MissingFiles(pkg string) []string {
 	out, _ := exec.Command("pacman", "-Qkq", pkg).Output() // exits 1 when files are missing
 	var files []string
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if _, f, ok := strings.Cut(l, " "); ok {
+		if _, f, ok := strings.Cut(l, " "); ok && gone(f) {
 			files = append(files, f)
 		}
 	}
 	return files
+}
+
+func gone(f string) bool {
+	_, err := os.Lstat(f)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // Built reports whether Core has a build of the app.

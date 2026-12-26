@@ -23,22 +23,24 @@ import (
 // WizardData is what the wizard shows, gathered before it opens: loading
 // prints warnings, which must not land in the full-screen UI.
 type WizardData struct {
-	System    *platform.Info
-	Admin     bool   // running as Administrator or root now
-	Core      string // the installed szmelc, "" when only a temporary copy runs
-	ShellOn   bool   // the shell extras are on
-	Findings  []Finding
-	Apps      []WizardApp
-	NoSAUR    bool     // Arch without the SAUR repository
-	Launchers string   // the setting: menu, desktop or off
-	Tools     []string // helpers found: git, curl and the like
-	Lacking   []string // helpers not found
+	System    *platform.Info `json:"system"`
+	Admin     bool           `json:"admin"`      // running as Administrator or root now
+	Core      string         `json:"core"`       // the installed szmelc, "" when only a temporary copy runs
+	ShellOn   bool           `json:"shell"`      // the shell extras are on
+	Findings  []Finding      `json:"findings"`   // what szmelc fix looks at
+	Apps      []WizardApp    `json:"apps"`       // what can be installed here
+	NoSAUR    bool           `json:"lacks_saur"` // Arch without the SAUR repository
+	Launchers string         `json:"launchers"`  // the setting: menu, desktop or off
+	Tools     []string       `json:"tools"`      // helpers found: git, curl and the like
+	Lacking   []string       `json:"lacking"`    // helpers not found
 }
 
 // WizardApp is a Szmelc app the wizard offers.
 type WizardApp struct {
-	Name, Title, Desc string
-	Installed         bool
+	Name      string `json:"name"`
+	Title     string `json:"title"`
+	Desc      string `json:"desc"`
+	Installed bool   `json:"installed"`
 }
 
 // WizardChoice is what the wizard picked.
@@ -89,19 +91,24 @@ func (a *App) WizardData() (*WizardData, error) {
 	return d, nil
 }
 
+var (
+	cmdCore  = []string{"install", "--user"}
+	cmdShell = []string{"on", "shell"}
+)
+
 // WizardCommands are the szmelc commands that carry out a choice, in order:
 // Core first (the rest needs it installed), then its settings, the
 // repository, the apps and the repairs last, after everything changed.
 func WizardCommands(c WizardChoice) [][]string {
 	var out [][]string
 	if c.InstallCore {
-		out = append(out, []string{"install", "--user"})
+		out = append(out, cmdCore)
 	}
 	if c.Launchers != "" {
 		out = append(out, []string{"config", "launchers", c.Launchers})
 	}
 	if c.Shell {
-		out = append(out, []string{"on", "shell"})
+		out = append(out, cmdShell)
 	}
 	if c.AddSAUR {
 		out = append(out, []string{"repo", "add", "saur"})
@@ -117,21 +124,24 @@ func WizardCommands(c WizardChoice) [][]string {
 
 // RunWizard carries out the commands the wizard picked, each as a child
 // szmelc with the terminal. The wizard's summary was the confirmation, so
-// they get --yes. After szmelc installed itself the installed copy runs the
-// rest: the shell extras need it.
+// they get --yes. This copy runs them, as an older installed one may lack a
+// command; the shell extras need the installed one, and after szmelc
+// installed itself that one runs the rest.
 func (a *App) RunWizard(cmds [][]string) error {
 	if len(cmds) == 0 {
 		a.ok("nothing to do")
 		return nil
 	}
+	this, err := apps.Self()
+	if err != nil {
+		return err
+	}
 	var failed []string
+	installed := false
 	for _, args := range cmds {
-		self := apps.CorePath()
-		if self == "" {
-			var err error
-			if self, err = apps.Self(); err != nil {
-				return err
-			}
+		self := this
+		if core := apps.CorePath(); core != "" && (installed || slices.Equal(args, cmdShell)) {
+			self = core
 		}
 		argv := append(slices.Clone(args), "--yes")
 		if a.DryRun {
@@ -146,9 +156,11 @@ func (a *App) RunWizard(cmds [][]string) error {
 		c.Stdin, c.Stdout, c.Stderr = a.In, a.Out, a.Err
 		if err := c.Run(); err != nil {
 			failed = append(failed, "szmelc "+quote(args))
-			if args[0] == "install" && len(args) == 2 && args[1] == "--user" {
+			if slices.Equal(args, cmdCore) {
 				break // the rest needs it
 			}
+		} else if slices.Equal(args, cmdCore) {
+			installed = true
 		}
 	}
 	fmt.Fprintln(a.Out)

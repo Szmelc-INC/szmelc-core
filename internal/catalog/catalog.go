@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Szmelc-INC/szmelc-core/internal/platform"
 )
@@ -29,6 +31,7 @@ var embedded []byte
 var (
 	AppsURL = envOr("SZMELC_CATALOG_URL", "https://szmelc-inc.github.io/szmelc-core/catalog.json")
 	SaurURL = envOr("SZMELC_SAUR_URL", "https://szmelc-inc.github.io/SAUR/packages.json")
+	RawURL  = envOr("SZMELC_RAW_URL", "https://raw.githubusercontent.com") // files of repositories (icons)
 )
 
 const maxAge = time.Hour
@@ -51,6 +54,9 @@ type App struct {
 	Name   string   `json:"name"`
 	Repo   string   `json:"repo"`
 	Desc   string   `json:"desc"`
+	Title  string   `json:"title,omitempty"`  // name in menus, when the automatic one is wrong
+	Icon   string   `json:"icon,omitempty"`   // 256×256 PNG in the app's repository
+	TUI    []string `json:"tui,omitempty"`    // programs that open a full-screen or interactive interface without arguments
 	Module string   `json:"module,omitempty"` // Go module path, identifies installed binaries
 	Bins   []string `json:"bins,omitempty"`   // programs, when there is no build recipe
 	OS     []string `json:"os,omitempty"`     // empty: any
@@ -77,6 +83,14 @@ type Catalog struct {
 
 // URL is the project page.
 func (a *App) URL() string { return "https://github.com/" + a.Repo }
+
+// IconURL is where the app's own icon can be downloaded, or "".
+func (a *App) IconURL() string {
+	if a.Icon == "" {
+		return ""
+	}
+	return RawURL + "/" + a.Repo + "/HEAD/" + a.Icon
+}
 
 // Programs lists the commands the app provides.
 func (a *App) Programs() []string {
@@ -184,6 +198,9 @@ func parse(b []byte) (*Catalog, error) {
 	return &c, nil
 }
 
+// iconPath: a PNG by a path that needs no escaping in a URL.
+var iconPath = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*\.png$`)
+
 // check refuses records that could reach outside their own directory or be
 // taken for an option: the list comes from the network.
 func (a *App) check() error {
@@ -193,6 +210,12 @@ func (a *App) check() error {
 	owner, repo, ok := strings.Cut(a.Repo, "/")
 	if !plain(a.Name) || !ok || !plain(owner) || !plain(repo) {
 		return fmt.Errorf("catalog: bad record %q", a.Name)
+	}
+	if a.Title != "" && (strings.Trim(a.Title, ". ") == "" || strings.ContainsFunc(a.Title, unicode.IsControl)) {
+		return fmt.Errorf("catalog: %s: bad title %q", a.Name, a.Title)
+	}
+	if a.Icon != "" && (!iconPath.MatchString(a.Icon) || !filepath.IsLocal(filepath.FromSlash(a.Icon))) {
+		return fmt.Errorf("catalog: %s: bad icon %q", a.Name, a.Icon)
 	}
 	for _, p := range a.Programs() {
 		if !plain(p) {

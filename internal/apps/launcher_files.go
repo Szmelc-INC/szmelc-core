@@ -2,6 +2,7 @@ package apps
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -73,9 +74,12 @@ func iconOf(l *Launcher) []byte {
 	if l.App == CoreName {
 		return IconPNG("", "")
 	}
+	if l.art != nil {
+		return l.art
+	}
 	label := l.Name
-	if _, prog, ok := strings.Cut(l.Name, " · "); ok {
-		label = prog
+	if _, prog, ok := strings.Cut(l.Name, " · "); ok || len(l.Program) <= 3 { // CR0 says more than the C of CR0N0S
+		label = cmp.Or(prog, l.Program)
 	}
 	return IconPNG(iconLabel(label), l.Key())
 }

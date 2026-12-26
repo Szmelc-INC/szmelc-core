@@ -11,6 +11,25 @@ import (
 // TestShortcutsOnWindows makes real .lnk files with PowerShell and reads them
 // back through WScript.Shell. Everything goes into a temporary directory, not
 // the Start Menu.
+func TestShortcutsASCIIName(t *testing.T) {
+	tmp := t.TempDir()
+	lnk := filepath.Join(tmp, "plain.lnk")
+	target := filepath.Join(tmp, "Michał", "termo.exe")
+	if err := runShortcuts([]shortcut{{Path: lnk, Target: target, Args: "-x ż", Dir: tmp, Icon: "", Desc: "zażółć"}}); err != nil {
+		t.Fatal(err)
+	}
+	script := `[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK)
+$s.TargetPath; $s.Arguments; $s.Description`
+	c := exec.Command(powerShell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script))
+	c.Env = append(os.Environ(), "LNK="+lnk)
+	out, err := c.Output()
+	t.Logf("read back: %q %v", out, err)
+	if !strings.Contains(string(out), "Michał") || !strings.Contains(string(out), "zażółć") {
+		t.Errorf("Unicode lost: %q", out)
+	}
+}
+
 func TestShortcutsOnWindows(t *testing.T) {
 	tmp := t.TempDir()
 	d := dirs{Menu: filepath.Join(tmp, "Programs", "Szmelc"), Desktop: filepath.Join(tmp, "Desktop"), Icons: filepath.Join(tmp, "icons"), Home: tmp}
@@ -22,6 +41,12 @@ func TestShortcutsOnWindows(t *testing.T) {
 	}
 	for _, f := range made[0].Files {
 		if _, err := os.Stat(f); err != nil {
+			for _, dir := range []string{d.Menu, d.Desktop, filepath.Dir(d.Menu)} {
+				es, _ := os.ReadDir(dir)
+				for _, e := range es {
+					t.Logf("in %s: %q", dir, e.Name())
+				}
+			}
 			t.Fatal(err)
 		}
 	}

@@ -37,12 +37,11 @@ func (a *App) launcherCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d := a.cfg.Launchers == "desktop"
+			a.withDesktop(want)
 			if cmd.Flags().Changed("desktop") {
-				d = desktop
-			}
-			for i := range want {
-				want[i].Desktop = d
+				for i := range want {
+					want[i].Desktop = desktop
+				}
 			}
 			return a.perform("Launchers", []step{a.createStep(want)})
 		},
@@ -325,9 +324,7 @@ func (a *App) autoLaunchers(names ...string) {
 		for _, s := range apps.Local(sub, st) {
 			want = append(want, apps.ForApp(s)...) // none for an app without programs
 		}
-		for i := range want {
-			want[i].Desktop = a.cfg.Launchers == "desktop"
-		}
+		a.withDesktop(want)
 		var made []apps.Launcher
 		made, err = apps.CreateLaunchers(want)
 		if len(made) > 0 {
@@ -336,6 +333,15 @@ func (a *App) autoLaunchers(names ...string) {
 	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "note: launchers of %s: %v\n", strings.Join(names, ", "), err)
+	}
+}
+
+// withDesktop gives launchers a desktop shortcut when the setting says so or
+// when they had one already.
+func (a *App) withDesktop(ls []apps.Launcher) {
+	have, _ := apps.LoadLaunchers()
+	for i := range ls {
+		ls[i].Desktop = a.cfg.Launchers == "desktop" || slices.ContainsFunc(have, func(h apps.Launcher) bool { return h.Key() == ls[i].Key() && h.Desktop })
 	}
 }
 

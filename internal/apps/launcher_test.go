@@ -255,6 +255,9 @@ func TestLaunchersLinux(t *testing.T) {
 }
 
 func TestLaunchersMac(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need extra rights on Windows")
+	}
 	home := t.TempDir()
 	d := dirs{Menu: filepath.Join(home, "Applications", "Szmelc"), Desktop: filepath.Join(home, "Desktop"), Wrap: filepath.Join(home, "wrap"), Home: home}
 	os.MkdirAll(d.Desktop, 0o755)
@@ -324,6 +327,9 @@ func TestLaunchersWindows(t *testing.T) {
 }
 
 func TestUserDesktop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("XDG directories")
+	}
 	cfg := t.TempDir()
 	if got := userDesktop("/h", cfg); got != "/h/Desktop" {
 		t.Errorf("default %s", got)

@@ -316,8 +316,9 @@ func (a *App) installSelf(user bool, name string) error {
 		}})
 	}
 	if a.cfg.Launchers != "off" {
-		l := apps.CoreLauncher(target)
-		l.Desktop = a.cfg.Launchers == "desktop"
+		ls := []apps.Launcher{apps.CoreLauncher(target)}
+		a.withDesktop(ls)
+		l := ls[0]
 		steps = append(steps, step{text: "add the launcher " + l.Name + " to " + menuName(l.Desktop), run: func() error {
 			if _, err := apps.CreateLaunchers([]apps.Launcher{l}); err != nil {
 				fmt.Fprintf(a.Err, "note: launcher of szmelc: %v\n", err) // szmelc works without it

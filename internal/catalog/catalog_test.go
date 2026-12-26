@@ -74,6 +74,9 @@ func TestCheckRefusesEscapes(t *testing.T) {
 		{Name: "x", Repo: "a/b", Icon: "../../c/d/HEAD/i.png"}, {Name: "x", Repo: "a/b", Icon: "/i.png"},
 		{Name: "x", Repo: "a/b", Icon: "i.svg"}, {Name: "x", Repo: "a/b", Icon: "i.png?x=.png"},
 		{Name: "x", Repo: "a/b", Build: &Build{Type: "go", Out: map[string]string{"x": "-toolexec=sh"}}},
+		{Name: "x", Repo: "a/b", Args: map[string][]string{"y": {"tui"}}}, {Name: "x", Repo: "a/b", Args: map[string][]string{"x": {}}},
+		{Name: "x", Repo: "a/b", Args: map[string][]string{"x": {"a b"}}}, {Name: "x", Repo: "a/b", Args: map[string][]string{"x": {"$(id)"}}},
+		{Name: "x", Repo: "a/b", Args: map[string][]string{"x": {"%f"}}}, {Name: "x", Repo: "a/b", Args: map[string][]string{"x": {"a'b"}}},
 	} {
 		if a.check() == nil {
 			t.Errorf("accepted %+v", a)
@@ -82,7 +85,8 @@ func TestCheckRefusesEscapes(t *testing.T) {
 }
 
 func TestCheckAccepts(t *testing.T) {
-	a := App{Name: "cr0", Repo: "Szmelc-INC/CR0N0S", Title: "CR0N0S · zażółć", Icon: "packaging/icon.png"}
+	a := App{Name: "cr0", Repo: "Szmelc-INC/CR0N0S", Title: "CR0N0S · zażółć", Icon: "packaging/icon.png",
+		Build: &Build{Type: "go", Out: map[string]string{"cr0": "./cmd/cr0"}}, Args: map[string][]string{"cr0": {"ui", "--view=jobs"}}}
 	if err := a.check(); err != nil {
 		t.Error(err)
 	}

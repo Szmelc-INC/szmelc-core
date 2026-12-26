@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -51,19 +52,20 @@ type Build struct {
 
 // App is one piece of Szmelc software.
 type App struct {
-	Name   string   `json:"name"`
-	Repo   string   `json:"repo"`
-	Desc   string   `json:"desc"`
-	Title  string   `json:"title,omitempty"`  // name in menus, when the automatic one is wrong
-	Icon   string   `json:"icon,omitempty"`   // 256×256 PNG in the app's repository
-	TUI    []string `json:"tui,omitempty"`    // programs that open a full-screen or interactive interface without arguments
-	Module string   `json:"module,omitempty"` // Go module path, identifies installed binaries
-	Bins   []string `json:"bins,omitempty"`   // programs, when there is no build recipe
-	OS     []string `json:"os,omitempty"`     // empty: any
-	PinOS  bool     `json:"pin_os,omitempty"` // os is set by hand, scripts/osmatrix leaves it alone
-	Needs  []string `json:"needs,omitempty"`  // programs it uses at run time
-	Build  *Build   `json:"build,omitempty"`  // absent: only as an Arch package
-	Pkg    *Package `json:"package,omitempty"`
+	Name   string              `json:"name"`
+	Repo   string              `json:"repo"`
+	Desc   string              `json:"desc"`
+	Title  string              `json:"title,omitempty"`  // name in menus, when the automatic one is wrong
+	Icon   string              `json:"icon,omitempty"`   // 256×256 PNG in the app's repository
+	TUI    []string            `json:"tui,omitempty"`    // programs that open a full-screen or interactive interface without arguments
+	Args   map[string][]string `json:"args,omitempty"`   // program -> arguments its launcher starts it with (its interface, e.g. ["tui"])
+	Module string              `json:"module,omitempty"` // Go module path, identifies installed binaries
+	Bins   []string            `json:"bins,omitempty"`   // programs, when there is no build recipe
+	OS     []string            `json:"os,omitempty"`     // empty: any
+	PinOS  bool                `json:"pin_os,omitempty"` // os is set by hand, scripts/osmatrix leaves it alone
+	Needs  []string            `json:"needs,omitempty"`  // programs it uses at run time
+	Build  *Build              `json:"build,omitempty"`  // absent: only as an Arch package
+	Pkg    *Package            `json:"package,omitempty"`
 }
 
 // Package is the SAUR build of an app.
@@ -203,6 +205,9 @@ var iconPath = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*\.png$`)
 
 // check refuses records that could reach outside their own directory or be
 // taken for an option: the list comes from the network.
+// launchArg is a launcher argument that needs no quoting anywhere.
+var launchArg = regexp.MustCompile(`^-{0,2}[A-Za-z0-9_][A-Za-z0-9_.,=+-]*$`)
+
 func (a *App) check() error {
 	plain := func(s string) bool {
 		return s != "" && s[0] != '-' && s[0] != '.' && !strings.ContainsAny(s, "/\\ \t\n:")
@@ -220,6 +225,18 @@ func (a *App) check() error {
 	for _, p := range a.Programs() {
 		if !plain(p) {
 			return fmt.Errorf("catalog: %s: bad program name %q", a.Name, p)
+		}
+	}
+	for p, args := range a.Args {
+		if !slices.Contains(a.Programs(), p) || len(args) == 0 {
+			return fmt.Errorf("catalog: %s: args for %q, which is not one of its programs", a.Name, p)
+		}
+		for _, arg := range args {
+			// Launchers put them in desktop entries, sh, Windows command lines
+			// and PowerShell: plain words only.
+			if !launchArg.MatchString(arg) {
+				return fmt.Errorf("catalog: %s: bad launcher argument %q", a.Name, arg)
+			}
 		}
 	}
 	if a.Build != nil {

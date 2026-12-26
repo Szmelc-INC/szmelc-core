@@ -23,7 +23,9 @@ import (
 // directory. A launcher of a command-line tool opens a terminal and keeps it
 // open after the program ends; otherwise a tool that prints its usage would
 // flash and vanish. Programs the catalog lists under "tui" have an interface of
-// their own, so their terminal closes with them, and so does Core's.
+// their own, so their terminal closes with them, and so does Core's. So do
+// programs the catalog gives launcher arguments under "args" (cr0 ui,
+// szmelc-router tui): without them they would only print their usage.
 //
 // What was created is kept in launchers.json, so remove and fix touch only
 // files that szmelc made. Apps whose launchers were removed by hand are kept
@@ -41,6 +43,7 @@ type Launcher struct {
 	URL     string   `json:"url,omitempty"`  // project page
 	Icon    string   `json:"icon,omitempty"` // where the app's own icon came from; empty: drawn
 	Target  string   `json:"target"`         // absolute path of the program
+	Args    []string `json:"args,omitempty"` // arguments the program is started with
 	Hold    bool     `json:"hold"`           // keep the terminal open after the program ends
 	Desktop bool     `json:"desktop"`        // also a shortcut on the desktop
 	Files   []string `json:"files,omitempty"`
@@ -120,7 +123,7 @@ func ForApp(s Status) []Launcher {
 			name += " · " + p
 		}
 		out = append(out, Launcher{App: a.Name, Program: p, Name: name, Desc: a.Desc, URL: a.URL(), Icon: a.IconURL(),
-			Target: target, Hold: !slices.Contains(a.TUI, p)})
+			Target: target, Args: a.Args[p], Hold: !slices.Contains(a.TUI, p) && len(a.Args[p]) == 0})
 	}
 	return out
 }
@@ -361,7 +364,7 @@ func Plan(want, have []Launcher, skip []string) (create, remove []Launcher) {
 		}
 		h := have[i]
 		w.Desktop = w.Desktop || h.Desktop
-		if h.Name != w.Name || h.Desc != w.Desc || h.Icon != w.Icon || h.Target != w.Target || h.Hold != w.Hold || h.Desktop != w.Desktop || h.Problem() != "" {
+		if h.Name != w.Name || h.Desc != w.Desc || h.Icon != w.Icon || h.Target != w.Target || !slices.Equal(h.Args, w.Args) || h.Hold != w.Hold || h.Desktop != w.Desktop || h.Problem() != "" {
 			create = append(create, w)
 		}
 	}

@@ -132,11 +132,12 @@ func TestForApp(t *testing.T) {
 	}
 	a := &catalog.App{Name: "agentic-101", Repo: "Szmelc-INC/Agentic-101", Desc: "toolbox", TUI: []string{"agentic"},
 		Build: &catalog.Build{Type: "go", Out: map[string]string{"agentic": ".", "ctp": ".", "claude-budget": ".", "gone": "."}}}
+	a.Args = map[string][]string{"ctp": {"tui"}}
 	ls := ForApp(Status{App: a, Name: a.Name, Via: ViaCore})
 	var names []string
 	for _, l := range ls {
 		names = append(names, l.Name)
-		if l.Hold != (l.Program != "agentic") || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
+		if l.Hold != (l.Program == "claude-budget") || (len(l.Args) > 0) != (l.Program == "ctp") || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
 			t.Errorf("launcher %+v", l)
 		}
 	}
@@ -366,5 +367,55 @@ func TestUserDesktop(t *testing.T) {
 	os.WriteFile(filepath.Join(cfg, "user-dirs.dirs"), []byte("# x\nXDG_DESKTOP_DIR=\"$HOME/Pulpit\"\n"), 0o644)
 	if got := userDesktop("/h", cfg); got != "/h/Pulpit" {
 		t.Errorf("user-dirs %s", got)
+	}
+}
+
+// A program with launcher arguments starts with them and closes its terminal.
+func TestLauncherArgs(t *testing.T) {
+	t.Setenv("SystemRoot", `C:\Windows`)
+	l := Launcher{App: "cr0n0s", Program: "cr0", Name: "CR0N0S", Target: "/opt/my bin/cr0", Args: []string{"ui", "--view=jobs"}}
+	entry := string(desktopEntry(&l, "szmelc-cr0", start(dirs{}, &l, false), "/home/u"))
+	if !strings.Contains(entry, "\nExec=\"/opt/my bin/cr0\" ui --view=jobs\n") {
+		t.Errorf("desktop entry:\n%s", entry)
+	}
+	if script(&l, false) != nil {
+		t.Error("Linux needs no wrapper for arguments")
+	}
+	home := t.TempDir()
+	d := dirs{Menu: filepath.Join(home, "Applications"), Wrap: filepath.Join(home, "wrap"), Home: home}
+	if runtime.GOOS != "windows" {
+		if _, err := writeLaunchers("darwin", d, []Launcher{l}); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(d.Wrap, "cr0"))
+		if !strings.HasSuffix(string(b), "cd || exit\nexec '/opt/my bin/cr0' 'ui' '--view=jobs' \"$@\"\n") {
+			t.Errorf("macOS wrapper: %q", b)
+		}
+		run, _ := os.ReadFile(filepath.Join(d.Menu, "CR0N0S.app", "Contents", "MacOS", "launch"))
+		if !strings.Contains(string(run), filepath.Join(d.Wrap, "cr0")) {
+			t.Errorf("macOS launch: %q", run)
+		}
+	}
+	w := l
+	w.Target = `C:\bin\cr0.exe`
+	if s := shortcuts(d, &w, "i.ico")[0]; s.Target != w.Target || s.Args != "ui --view=jobs" {
+		t.Errorf("Windows shortcut %+v", s)
+	}
+	w.Hold = true
+	if s := shortcuts(d, &w, "i.ico")[0]; s.Args != `-NoLogo -NoExit -Command "& 'C:\bin\cr0.exe' 'ui' '--view=jobs'"` {
+		t.Errorf("Windows keep-open shortcut %+v", s)
+	}
+	if !strings.Contains(string(holdScript(&l)), "\n'/opt/my bin/cr0' 'ui' '--view=jobs' \"$@\"\n") {
+		t.Errorf("hold script: %s", holdScript(&l))
+	}
+	l.Target = filepath.Join(home, "cr0")
+	os.WriteFile(l.Target, nil, 0o755)
+	if c, _ := Plan([]Launcher{l}, []Launcher{l}, nil); len(c) != 0 {
+		t.Error("same launcher renewed")
+	}
+	old := l
+	old.Args = nil
+	if c, _ := Plan([]Launcher{l}, []Launcher{old}, nil); len(c) != 1 {
+		t.Error("changed arguments renew the launcher")
 	}
 }

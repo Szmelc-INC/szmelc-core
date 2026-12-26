@@ -101,14 +101,43 @@ func holdScript(l *Launcher) []byte {
 		"# " + name + ": made by szmelc launcher. Runs " + l.Program + " in your home directory,\n" +
 		"# then keeps the terminal open.\n" +
 		"cd || exit\n" +
-		shQuote(l.Target) + " \"$@\"\n" +
+		shCommand(l) + " \"$@\"\n" +
 		"printf '\\n\\033[2m%s ended; this terminal stays open (try: %s --help)\\033[0m\\n' " + p + " " + p + "\n" +
 		"exec \"${SHELL:-/bin/sh}\" -i\n")
 }
 
-// start is the program a launcher runs: the keep-open script or the program.
-func start(d dirs, l *Launcher) string {
-	if l.Hold {
+// argsScript starts the program with its launcher arguments: macOS opens a
+// file in Terminal without any.
+func argsScript(l *Launcher) []byte {
+	return []byte("#!/bin/sh\n# " + strings.NewReplacer("\n", " ", "\r", " ").Replace(l.Name) + ": made by szmelc launcher.\n" +
+		"cd || exit\n" +
+		"exec " + shCommand(l) + " \"$@\"\n")
+}
+
+// shCommand is the program and its launcher arguments, quoted for sh.
+func shCommand(l *Launcher) string {
+	words := []string{shQuote(l.Target)}
+	for _, a := range l.Args {
+		words = append(words, shQuote(a))
+	}
+	return strings.Join(words, " ")
+}
+
+// script is the wrapper a launcher runs through, or nil: the keep-open script,
+// or on macOS one that adds the launcher arguments.
+func script(l *Launcher, mac bool) []byte {
+	switch {
+	case l.Hold:
+		return holdScript(l)
+	case mac && len(l.Args) > 0:
+		return argsScript(l)
+	}
+	return nil
+}
+
+// start is the program a launcher runs: its wrapper script or the program.
+func start(d dirs, l *Launcher, mac bool) string {
+	if script(l, mac) != nil {
 		return filepath.Join(d.Wrap, fileName(l.Program))
 	}
 	return l.Target
@@ -119,12 +148,12 @@ func writeLinux(d dirs, l *Launcher) error {
 	if err := putFile(l, filepath.Join(d.Icons, id+".png"), iconOf(l), 0o644); err != nil {
 		return err
 	}
-	if l.Hold {
-		if err := putFile(l, start(d, l), holdScript(l), 0o755); err != nil {
+	if b := script(l, false); b != nil {
+		if err := putFile(l, start(d, l, false), b, 0o755); err != nil {
 			return err
 		}
 	}
-	entry := desktopEntry(l, id, start(d, l), d.Home)
+	entry := desktopEntry(l, id, start(d, l, false), d.Home)
 	if err := putFile(l, filepath.Join(d.Menu, id+".desktop"), entry, 0o644); err != nil {
 		return err
 	}
@@ -157,7 +186,13 @@ func desktopEntry(l *Launcher, id, prog, home string) []byte {
 		kv("Comment", l.Desc)
 	}
 	kv("Icon", id)
-	b.WriteString("Exec=" + deValue(execArg(prog)) + "\n")
+	cmd := execArg(prog)
+	if prog == l.Target {
+		for _, a := range l.Args {
+			cmd += " " + execArg(a)
+		}
+	}
+	b.WriteString("Exec=" + deValue(cmd) + "\n")
 	kv("TryExec", l.Target)
 	if home != "" {
 		kv("Path", home)
@@ -299,8 +334,8 @@ func writeMac(d dirs, l *Launcher) error {
 	app := filepath.Join(d.Menu, fileName(l.Name)+".app")
 	_ = os.RemoveAll(app)
 	l.Files = append(l.Files, app)
-	if l.Hold {
-		if err := putFile(l, start(d, l), holdScript(l), 0o755); err != nil {
+	if b := script(l, true); b != nil {
+		if err := putFile(l, start(d, l, true), b, 0o755); err != nil {
 			return err
 		}
 	}
@@ -311,7 +346,7 @@ func writeMac(d dirs, l *Launcher) error {
 		mode os.FileMode
 	}{
 		{filepath.Join(c, "Info.plist"), infoPlist(l), 0o644},
-		{filepath.Join(c, "MacOS", "launch"), []byte("#!/bin/sh\nexec open -a Terminal " + shQuote(start(d, l)) + "\n"), 0o755},
+		{filepath.Join(c, "MacOS", "launch"), []byte("#!/bin/sh\nexec open -a Terminal " + shQuote(start(d, l, true)) + "\n"), 0o755},
 		{filepath.Join(c, "Resources", "icon.icns"), ICNS(iconOf(l)), 0o644},
 	}
 	for _, f := range files {
@@ -385,6 +420,14 @@ func powerShell() string {
 	return root + `\System32\WindowsPowerShell\v1.0\powershell.exe`
 }
 
+// winQuote is one argument of a Windows command line.
+func winQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\"") {
+		return s
+	}
+	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
+}
+
 // psQuote is a PowerShell single-quoted string.
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
@@ -395,8 +438,13 @@ func shortcuts(d dirs, l *Launcher, icon string) []shortcut {
 		desc = string(r[:250])
 	}
 	s := shortcut{Target: l.Target, Dir: d.Home, Icon: icon, Desc: desc}
+	var win, ps []string
+	for _, a := range l.Args {
+		win, ps = append(win, winQuote(a)), append(ps, psQuote(a))
+	}
+	s.Args = strings.Join(win, " ")
 	if l.Hold {
-		s.Target, s.Args = powerShell(), `-NoLogo -NoExit -Command "& `+psQuote(l.Target)+`"`
+		s.Target, s.Args = powerShell(), `-NoLogo -NoExit -Command "& `+strings.Join(append([]string{psQuote(l.Target)}, ps...), " ")+`"`
 	}
 	s.Path = filepath.Join(d.Menu, winName(l)+".lnk")
 	out := []shortcut{s}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Szmelc Core
+GenericName=Szmelc software manager
+Comment=Find, install, update and switch Szmelc software (CLI + TUI)
+Exec=x-terminal-emulator -e szmelc
+Icon=szmelc
+Terminal=false
+Categories=System;PackageManager;X-Szmelc;
+Keywords=szmelc;szmelc-core;software;update;
+StartupNotify=false

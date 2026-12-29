@@ -48,6 +48,11 @@ package() {
   install -Dm644 completions/szmelc.fish "$pkgdir/usr/share/fish/vendor_completions.d/szmelc.fish"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
-  install -Dm644 packaging/szmelc-core.desktop "$pkgdir/usr/share/applications/szmelc-core.desktop"
-  install -Dm644 packaging/icons/szmelc.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/szmelc.svg"
+  # Same names as the launcher Core writes per user, so that one overrides this one.
+  local hicolor="$pkgdir/usr/share/icons/hicolor" s
+  install -Dm644 packaging/desktop/szmelc-core.desktop "$pkgdir/usr/share/applications/szmelc-core.desktop"
+  install -Dm644 packaging/desktop/szmelc-core.svg "$hicolor/scalable/apps/szmelc-core.svg"
+  for s in 32 64 128 256; do
+    install -Dm644 "packaging/desktop/szmelc-core-$s.png" "$hicolor/${s}x$s/apps/szmelc-core.png"
+  done
 }

@@ -123,7 +123,7 @@ func ForApp(s Status) []Launcher {
 			name += " · " + p
 		}
 		out = append(out, Launcher{App: a.Name, Program: p, Name: name, Desc: a.Desc, URL: a.URL(), Icon: a.IconURL(),
-			Target: target, Args: a.Args[p], Hold: !slices.Contains(a.TUI, p) && len(a.Args[p]) == 0})
+			Target: target, Args: a.Args[p], Hold: !slices.Contains(a.TUI, p)})
 	}
 	return out
 }

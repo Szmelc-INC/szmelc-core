@@ -137,7 +137,7 @@ func TestForApp(t *testing.T) {
 	var names []string
 	for _, l := range ls {
 		names = append(names, l.Name)
-		if l.Hold != (l.Program == "claude-budget") || (len(l.Args) > 0) != (l.Program == "ctp") || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
+		if l.Hold != (l.Program == "claude-budget" || l.Program == "ctp") || (len(l.Args) > 0) != (l.Program == "ctp") || l.Desc != "toolbox" || !strings.HasPrefix(l.Target, BinDir()) {
 			t.Errorf("launcher %+v", l)
 		}
 	}

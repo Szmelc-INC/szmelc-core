@@ -78,6 +78,21 @@ func TestWrapiLauncherOpensTheChat(t *testing.T) {
 	}
 }
 
+// Without arguments ultui prints its usage and fails; its launcher opens the tour.
+func TestUltuiLauncherOpensTheDemo(t *testing.T) {
+	c, err := parse(embedded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := c.Find("ultui")
+	if a == nil || a.Icon == "" || a.Module != "github.com/Szmelc-INC/ultimate-tui" || !slices.Equal(a.Args["ultui"], []string{"demo"}) {
+		t.Errorf("ultui: %+v", a)
+	}
+	if a := c.Find("interlace"); a == nil || a.Icon == "" || !slices.Contains(a.TUI, "interlace") {
+		t.Errorf("interlace: %+v", a)
+	}
+}
+
 // The app keeps the name of its package, agentic-101; its repository and Go
 // module are called Agentic. centrala has an interface of its own.
 func TestAgenticHasCentrala(t *testing.T) {

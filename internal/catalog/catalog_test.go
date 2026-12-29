@@ -78,6 +78,20 @@ func TestWrapiLauncherOpensTheChat(t *testing.T) {
 	}
 }
 
+// The app keeps the name of its package, agentic-101; its repository and Go
+// module are called Agentic. centrala has an interface of its own.
+func TestAgenticHasCentrala(t *testing.T) {
+	c, err := parse(embedded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := c.Find("centrala")
+	if a == nil || a.Name != "agentic-101" || a.Title != "Agentic" || a.Repo != "Szmelc-INC/Agentic" || a.Module != "github.com/Szmelc-INC/Agentic" ||
+		a.Build.Out["centrala"] != "./cmd/centrala" || !slices.Contains(a.TUI, "centrala") {
+		t.Errorf("centrala: %+v", a)
+	}
+}
+
 func TestCheckRefusesEscapes(t *testing.T) {
 	for _, a := range []App{
 		{Name: "../x", Repo: "a/b"}, {Name: "x", Repo: "a/b/c"}, {Name: "-x", Repo: "a/b"}, {Name: "x", Repo: "a"},

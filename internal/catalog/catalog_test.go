@@ -65,6 +65,19 @@ func TestPublishedCatalogIsCurrent(t *testing.T) {
 	}
 }
 
+// Without arguments wrapi is the server; its launcher opens the chat, which
+// starts the service when it is not running.
+func TestWrapiLauncherOpensTheChat(t *testing.T) {
+	c, err := parse(embedded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := c.Find("wrapi")
+	if a == nil || a.Title != "WrAPI" || a.Icon == "" || !slices.Equal(a.Args["wrapi"], []string{"chat"}) {
+		t.Errorf("wrapi: %+v", a)
+	}
+}
+
 func TestCheckRefusesEscapes(t *testing.T) {
 	for _, a := range []App{
 		{Name: "../x", Repo: "a/b"}, {Name: "x", Repo: "a/b/c"}, {Name: "-x", Repo: "a/b"}, {Name: "x", Repo: "a"},

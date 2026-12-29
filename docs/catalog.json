@@ -29,6 +29,6 @@
     {"name": "tesserae", "repo": "Szmelc-INC/Tesserae", "desc": "Free-canvas TUI dashboard with log, exec and HTTP sources", "module": "github.com/sernik77/tesserae", "build": {"type": "go", "out": {"tesserae": "."}}},
     {"name": "ultui", "repo": "Szmelc-INC/Ultimate-Tui", "title": "Ultimate TUI", "desc": "Config-driven TUI framework: one file describes a whole interface", "module": "github.com/silverx/ultimate-tui", "build": {"type": "go", "out": {"ultui": "."}}},
     {"name": "wikiscripts", "repo": "Szmelc-INC/WikiScripts", "desc": "Command-line tools for Wikipedia", "needs": ["bash", "curl"], "build": {"type": "copy", "out": {"wiki-random": "random.sh", "wiki-random-article": "random-article.sh", "wiki-pdf": "download-article-in-pdf.sh", "wiki-file-details": "file-details.sh"}}},
-    {"name": "wrapi", "repo": "Szmelc-INC/WrAPI", "desc": "Wrapper API for web AI chats", "module": "wrapi", "build": {"type": "go", "out": {"wrapi": "./cmd/wrapi"}}}
+    {"name": "wrapi", "repo": "Szmelc-INC/WrAPI", "title": "WrAPI", "desc": "Wrapper API for web AI chats", "icon": "packaging/desktop/wrapi-256.png", "args": {"wrapi": ["chat"]}, "module": "wrapi", "build": {"type": "go", "out": {"wrapi": "./cmd/wrapi"}}}
   ]
 }

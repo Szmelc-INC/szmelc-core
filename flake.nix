@@ -21,6 +21,11 @@
           postInstall = ''
             mv $out/bin/szmelc-core $out/bin/szmelc
             installShellCompletion --cmd szmelc --bash completions/szmelc.bash --zsh completions/_szmelc --fish completions/szmelc.fish
+            install -Dm644 packaging/desktop/szmelc-core.desktop -t $out/share/applications
+            install -Dm644 packaging/desktop/szmelc-core.svg -t $out/share/icons/hicolor/scalable/apps
+            for s in 32 64 128 256; do
+              install -Dm644 packaging/desktop/szmelc-core-$s.png $out/share/icons/hicolor/''${s}x$s/apps/szmelc-core.png
+            done
           '';
           meta = {
             description = "The base of all Szmelc software: find, install, update and switch it on any system";
